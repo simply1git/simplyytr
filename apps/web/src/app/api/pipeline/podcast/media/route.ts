@@ -15,7 +15,15 @@ const MIME_TYPES: Record<string, string> = {
   ".json": "application/json",
 };
 
-const REPO_ROOT = path.resolve(process.cwd(), "..", "..");
+function resolveRepoRoot(): string {
+  const cwd = process.cwd();
+  if (fs.existsSync(path.join(cwd, "scratch", "shorts-pipeline"))) return cwd;
+  const up2 = path.resolve(cwd, "..", "..");
+  if (fs.existsSync(path.join(up2, "scratch", "shorts-pipeline"))) return up2;
+  return up2;
+}
+
+const REPO_ROOT = resolveRepoRoot();
 const PIPELINE_DIR = path.resolve(REPO_ROOT, "scratch", "shorts-pipeline");
 const DEFAULT_LONG_CLIPS_DIR = path.resolve(PIPELINE_DIR, "output", "long_clips");
 const DEFAULT_SHORTS_DIR = path.resolve(PIPELINE_DIR, "output_10outof10");
@@ -112,11 +120,32 @@ export async function GET(request: NextRequest) {
 
       const chunkSize = end - start + 1;
       const fileStream = fs.createReadStream(targetPath, { start, end });
+      let closed = false;
+      const safeClose = () => {
+        if (!closed) {
+          closed = true;
+          try { fileStream.destroy(); } catch { }
+        }
+      };
       const stream = new ReadableStream({
         start(controller) {
-          fileStream.on("data", (chunk) => controller.enqueue(chunk));
-          fileStream.on("end", () => controller.close());
-          fileStream.on("error", (err) => controller.error(err));
+          fileStream.on("data", (chunk) => {
+            if (closed) return;
+            try { controller.enqueue(chunk); } catch { safeClose(); }
+          });
+          fileStream.on("end", () => {
+            if (closed) return;
+            closed = true;
+            try { controller.close(); } catch { }
+          });
+          fileStream.on("error", (err) => {
+            if (closed) return;
+            closed = true;
+            try { controller.error(err); } catch { }
+          });
+        },
+        cancel() {
+          safeClose();
         },
       });
 
@@ -134,11 +163,32 @@ export async function GET(request: NextRequest) {
 
     // 5. Full file response
     const fileStream = fs.createReadStream(targetPath);
+    let closedFull = false;
+    const safeCloseFull = () => {
+      if (!closedFull) {
+        closedFull = true;
+        try { fileStream.destroy(); } catch { }
+      }
+    };
     const stream = new ReadableStream({
       start(controller) {
-        fileStream.on("data", (chunk) => controller.enqueue(chunk));
-        fileStream.on("end", () => controller.close());
-        fileStream.on("error", (err) => controller.error(err));
+        fileStream.on("data", (chunk) => {
+          if (closedFull) return;
+          try { controller.enqueue(chunk); } catch { safeCloseFull(); }
+        });
+        fileStream.on("end", () => {
+          if (closedFull) return;
+          closedFull = true;
+          try { controller.close(); } catch { }
+        });
+        fileStream.on("error", (err) => {
+          if (closedFull) return;
+          closedFull = true;
+          try { controller.error(err); } catch { }
+        });
+      },
+      cancel() {
+        safeCloseFull();
       },
     });
 

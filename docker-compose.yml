@@ -1,28 +1,67 @@
-version: '3.8'
 services:
-  youtubbot:
-    build: .
-    container_name: youtubbot
+  postgres:
+    image: postgres:16-alpine
+    container_name: simplyytr-postgres
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-simplyytr}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-simplyytr_cloud_change_me}
+      POSTGRES_DB: ${POSTGRES_DB:-simplyytr_prod}
+    volumes:
+      - simplyytr_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-simplyytr} -d ${POSTGRES_DB:-simplyytr_prod}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: simplyytr-web
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-postgresql://simplyytr:simplyytr_cloud_change_me@postgres:5432/simplyytr_prod}
+      DIRECT_URL: ${DIRECT_URL:-postgresql://simplyytr:simplyytr_cloud_change_me@postgres:5432/simplyytr_prod}
+      PYTHON_BIN: /opt/venv/bin/python
+      PORT: 3000
     ports:
       - "3000:3000"
-      - "3001:3001"
     volumes:
-      - ./packages/database/dev.db:/app/packages/database/dev.db
-      - ./apps/backend/client_secret.json:/app/apps/backend/client_secret.json
-      - ./apps/backend/storage:/app/apps/backend/storage
-      - ./.env:/app/.env
-    restart: unless-stopped
+      - simplyytr_storage:/app/storage
+      - simplyytr_pipeline:/app/scratch/shorts-pipeline
+      - simplyytr_whisper_cache:/root/.cache/huggingface
     depends_on:
-      - redis
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
 
-  redis:
-    image: redis:alpine
-    container_name: youtubbot-redis
-    ports:
-      - "6379:6379"
+  worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: simplyytr-worker
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-postgresql://simplyytr:simplyytr_cloud_change_me@postgres:5432/simplyytr_prod}
+      DIRECT_URL: ${DIRECT_URL:-postgresql://simplyytr:simplyytr_cloud_change_me@postgres:5432/simplyytr_prod}
+      WORKER_API_URL: http://web:3000
+      PYTHON_BIN: /opt/venv/bin/python
+    command: ["npm", "run", "daemon"]
     volumes:
-      - redis_data:/data
+      - simplyytr_storage:/app/storage
+      - simplyytr_pipeline:/app/scratch/shorts-pipeline
+      - simplyytr_whisper_cache:/root/.cache/huggingface
+    depends_on:
+      web:
+        condition: service_healthy
     restart: unless-stopped
 
 volumes:
-  redis_data:
+  simplyytr_pgdata:
+  simplyytr_storage:
+  simplyytr_pipeline:
+  simplyytr_whisper_cache:

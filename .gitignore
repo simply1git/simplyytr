@@ -86,13 +86,41 @@ debug_create_failed.png
 **/*.p12
 **/*.pkcs12
 
-# python artifacts
+# python artifacts & local runtime data
 __pycache__/
 *.pyc
 kaggle_logs/
 kaggle-logs/
 temp_repo/
-scratch/
-local_tools/
+
+# track portable Python pipeline scripts & seed creator profiles while ignoring media, venvs, caches & large weights
+scratch/*
+!scratch/shorts-pipeline/
+scratch/shorts-pipeline/*
+!scratch/shorts-pipeline/scripts/
+!scratch/shorts-pipeline/channel_profiles.json
+scratch/shorts-pipeline/**/__pycache__/
+
+local_tools/*
+!local_tools/broll/
+local_tools/broll/*
+!local_tools/broll/*.py
+!local_tools/kokoro/
+local_tools/kokoro/*
+!local_tools/kokoro/*.py
+!local_tools/long_form/
+local_tools/long_form/*
+!local_tools/long_form/*.py
+!local_tools/subtitles/
+local_tools/subtitles/*
+!local_tools/subtitles/*.py
+!local_tools/youtube/
+local_tools/youtube/*
+!local_tools/youtube/*.py
+
+# local third-party skill drops (keep SIMPLYYTR studio skills tracked)
+.agent/skills/*
+!.agent/skills/podcast-studio/
+!.agent/skills/shamani-squad-shorts/
 
 

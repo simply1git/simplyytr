@@ -24,6 +24,16 @@ DEFAULT_FFMPEG = LOCAL_FFMPEG if os.path.exists(LOCAL_FFMPEG) else "ffmpeg"
 DEFAULT_BGM = r"d:\Projects\SIMPLYYTR\scratch\shorts-pipeline\analysis\ref_deep_dive\outro_music.wav"
 DEFAULT_TRANSCRIPT = r"d:\Projects\SIMPLYYTR\scratch\shorts-pipeline\transcripts\podcast_transcript.json"
 
+REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..", ".."))
+SUBTITLES_DIR = os.path.join(REPO_ROOT, "local_tools", "subtitles")
+if SUBTITLES_DIR not in sys.path:
+    sys.path.insert(0, SUBTITLES_DIR)
+try:
+    from subtitle_presets import generate_preset_ass, calculate_safe_margin_v, AVAILABLE_PRESETS
+except ImportError:
+    generate_preset_ass = None
+    AVAILABLE_PRESETS = ["OPUS_PRO_POP", "SHAMANI_AMBER_GLOW", "HYPERFRAMES_CLEAN_RAIL", "KARAOKE_SWEEP"]
+
 def format_ass_time(sec: float) -> str:
     if sec < 0:
         sec = 0
@@ -69,10 +79,23 @@ def extract_clip_subtitles(transcript_path: str, start_sec: float, end_sec: floa
                     })
     return clip_words
 
-def build_ass_subtitles(banner_text: str, duration_sec: float, words: list, ass_path: str):
+def build_ass_subtitles(banner_text: str, duration_sec: float, words: list, ass_path: str, preset: str = "SHAMANI_AMBER_GLOW", framing_mode: str = "AMBIENT_9_16"):
+    if generate_preset_ass is not None:
+        generate_preset_ass(
+            words=words,
+            start_sec=0.0,
+            end_sec=duration_sec,
+            banner_text=banner_text,
+            preset=preset,
+            framing_mode=framing_mode,
+            ass_path=ass_path
+        )
+        return
+
     banner_parts = banner_text.strip().split(" ", 1)
     word1 = banner_parts[0] if banner_parts else ""
     rest = (" " + banner_parts[1]) if len(banner_parts) > 1 else ""
+    margin_v = 210 if "SPLIT" in framing_mode.upper() else 300
 
     ass_content = f"""[Script Info]
 Title: Shamani Squad Signature Style
@@ -86,9 +109,9 @@ Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour,
 Style: HeaderGlow,Montserrat Black,50,&H0000FF00&,&H0000FF00&,&H00000000&,&H00000000&,-1,0,0,0,100,100,2,0,1,0,0,8,40,40,180,1
 Style: HeaderText,Montserrat Black,50,&H00FFFFFF&,&H00FFFFFF&,&H00000000&,&H00000000&,-1,0,0,0,100,100,2,0,1,4,3,8,40,40,180,1
 Style: Watermark,Montserrat Black,26,&H0028CAFF&,&H0028CAFF&,&H00000000&,&H00000000&,-1,0,0,0,100,100,2,0,1,3,2,9,60,60,150,1
-Style: SubGlow,Montserrat Black,80,&H000080FF&,&H000080FF&,&H00000000&,&H00000000&,-1,0,0,0,100,100,1,0,1,0,0,2,60,60,680,1
-Style: SubText,Montserrat Black,80,&H0000B8FF&,&H0000B8FF&,&H00000000&,&H00000000&,-1,0,0,0,100,100,1,0,1,5,3,2,60,60,680,1
-Style: SubContext,Arial,42,&H00E0E0E0&,&H00E0E0E0&,&H00000000&,&H00000000&,0,1,0,0,100,100,0,0,1,3,2,2,60,60,780,1
+Style: SubGlow,Montserrat Black,80,&H000080FF&,&H000080FF&,&H00000000&,&H00000000&,-1,0,0,0,100,100,1,0,1,0,0,2,60,60,{margin_v},1
+Style: SubText,Montserrat Black,80,&H0000B8FF&,&H0000B8FF&,&H00000000&,&H00000000&,-1,0,0,0,100,100,1,0,1,5,3,2,60,60,{margin_v},1
+Style: SubContext,Arial,42,&H00E0E0E0&,&H00E0E0E0&,&H00000000&,&H00000000&,0,1,0,0,100,100,0,0,1,3,2,2,60,60,{margin_v + 80},1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text

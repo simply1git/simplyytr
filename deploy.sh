@@ -1,39 +1,40 @@
-#!/bin/bash
+#!/usr/bin/env bash
+set -euo pipefail
 
-# Oracle Cloud Ubuntu ARM Deployment Script for YouTubBot
-echo "🚀 Starting YouTubBot Deployment on Oracle Cloud..."
+# 24/7 Cloud VPS / Oracle ARM / Ubuntu Deployment Script for SIMPLYYTR
+echo "🚀 Starting SIMPLYYTR 24/7 Cloud Deployment..."
 
-# 1. Update system and install required tools
-sudo apt-get update
-sudo apt-get install -y git curl
-
-# 2. Install Docker & Docker Compose if not present
-if ! command -v docker &> /dev/null
-then
-    echo "🐳 Installing Docker..."
-    curl -fsSL https://get.docker.com -o get-docker.sh
-    sudo sh get-docker.sh
-    sudo usermod -aG docker ubuntu
+if ! command -v docker >/dev/null 2>&1; then
+  echo "🐳 Installing Docker..."
+  curl -fsSL https://get.docker.com | sudo sh
+  sudo usermod -aG docker "$USER" || true
 fi
 
-if ! command -v docker-compose &> /dev/null
-then
-    echo "🐙 Installing Docker Compose..."
-    sudo apt-get install -y docker-compose-plugin
+if ! docker compose version >/dev/null 2>&1; then
+  echo "🐙 Installing Docker Compose plugin..."
+  sudo apt-get update && sudo apt-get install -y docker-compose-plugin
 fi
 
-# 3. Pull latest code (Assume user cloned repo before running)
-# Alternatively, user can SCP their files to the VPS.
+if [ ! -f .env ]; then
+  echo "📝 Creating .env from .env.example with a fresh cryptographic PIPELINE_SECRET..."
+  cp .env.example .env
+  RAND_SECRET=$(node -e "console.log(require('crypto').randomBytes(32).toString('hex'))" 2>/dev/null || openssl rand -hex 32)
+  sed -i "s|PIPELINE_SECRET=.*|PIPELINE_SECRET=\"${RAND_SECRET}\"|" .env
+  echo "⚠️  Review .env to add external PostgreSQL/R2/YouTube OAuth keys if desired."
+fi
 
-# 4. Touch SQLite DB if it doesn't exist
-touch packages/database/dev.db
+echo "🏗️ Building SIMPLYYTR production images (Web + 24/7 Worker + PostgreSQL)..."
+docker compose build
 
-# 5. Build and run the container
-echo "🏗️ Building Docker Image (This may take a few minutes)..."
-sudo docker compose build
+echo "🗄️ Starting PostgreSQL and pushing Prisma schema..."
+docker compose up -d postgres
+sleep 4
+docker compose run --rm web sh -c "npx prisma db push --schema=packages/database/prisma/schema.prisma"
 
-echo "🟢 Starting YouTubBot..."
-sudo docker compose up -d
+echo "🟢 Launching Web Studio + 24/7 Cloud Daemon..."
+docker compose up -d
 
-echo "✅ Deployment Complete! The bot is running."
-echo "Dashboard: http://<YOUR_ORACLE_IP>:3000"
+echo "🩺 Checking /api/health..."
+sleep 5
+curl -fsS http://127.0.0.1:3000/api/health && echo ""
+echo "✅ SIMPLYYTR is running 24/7 (independent of laptop) at port 3000."

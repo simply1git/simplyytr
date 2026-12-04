@@ -110,7 +110,7 @@ export const S_TIER_HIGH_RPM_NICHES = [
       'Raj Shamani Career Advice That Changed Everything',
       'Alex Hormozi 1 Million Dollar Skillset Formula',
       'Andrew Huberman Subconscious Dopamine & Focus Protocol',
-      'Ranveer Allahbadia Dark Reality of Success & Wealth'
+      'Steven Bartlett Uncomfortable Truths About Scaling Startups'
     ]
   },
   {

@@ -19,6 +19,8 @@
     "uploader": "npm run start --workspace=@youtubbot/uploader-agent",
     "worker": "node --import ./scripts/register_hook.mjs scripts/local_worker.mjs",
     "worker:once": "node --import ./scripts/register_hook.mjs scripts/local_worker.mjs --once",
+    "daemon": "node --import ./scripts/register_hook.mjs scripts/cloud_daemon.mjs",
+    "daemon:once": "node --import ./scripts/register_hook.mjs scripts/cloud_daemon.mjs --once",
     "test:security": "node tests/security/auth_verification.test.js",
     "test:pipeline": "node --import ./scripts/register_hook.mjs tests/pipeline/pipeline_e2e.test.js",
     "test:workflow": "node --import ./scripts/register_hook.mjs tests/pipeline/phase4a_workflow.test.mjs",

@@ -17,12 +17,13 @@ jobs:
     timeout-minutes: 5
     steps:
       - name: Trigger Content Pipeline
+        env:
+          TARGET_URL: ${{ secrets.VERCEL_API_URL }}
+          SECRET_KEY: ${{ secrets.PIPELINE_SECRET }}
+          FORCE_COUNT: ${{ inputs.force_count || '1' }}
         run: |
-          TARGET_URL="${{ secrets.VERCEL_API_URL || secrets.VERCEL_URL }}"
-          SECRET_KEY="${{ secrets.PIPELINE_SECRET }}"
-
           if [ -z "$TARGET_URL" ]; then
-            echo "::error::Required secret VERCEL_API_URL or VERCEL_URL is not configured. Failing closed."
+            echo "::error::Required secret VERCEL_API_URL is not configured. Failing closed."
             exit 1
           fi
 
@@ -30,25 +31,25 @@ jobs:
             echo "::error::Required secret PIPELINE_SECRET is not configured. Failing closed."
             exit 1
           fi
-          
+
           echo "Triggering pipeline at: $TARGET_URL"
           RESPONSE=$(curl -s -w "\n%{http_code}" -X POST \
             "${TARGET_URL%/}/api/pipeline/trigger" \
             -H "Authorization: Bearer $SECRET_KEY" \
             -H "Content-Type: application/json" \
-            -d '{"count": ${{ github.event.inputs.force_count || 1 }}}')
-          
+            -d "{\"count\": ${FORCE_COUNT}}")
+
           HTTP_CODE=$(echo "$RESPONSE" | tail -1)
           BODY=$(echo "$RESPONSE" | head -n -1)
-          
+
           echo "Response: $BODY"
           echo "HTTP Code: $HTTP_CODE"
-          
+
           if [ "$HTTP_CODE" -ge 400 ]; then
             echo "::error::Pipeline trigger failed with HTTP $HTTP_CODE"
             exit 1
           fi
-          
+
           echo "✅ Pipeline triggered successfully"
 
   sync-analytics:
@@ -58,14 +59,14 @@ jobs:
     if: github.event.schedule == '0 */6 * * *'
     steps:
       - name: Sync YouTube Analytics
+        env:
+          TARGET_URL: ${{ secrets.VERCEL_API_URL }}
+          SECRET_KEY: ${{ secrets.PIPELINE_SECRET }}
         run: |
           HOUR=$(date -u +"%H")
           if [ "$HOUR" = "00" ]; then
-            TARGET_URL="${{ secrets.VERCEL_API_URL || secrets.VERCEL_URL }}"
-            SECRET_KEY="${{ secrets.PIPELINE_SECRET }}"
-
             if [ -z "$TARGET_URL" ]; then
-              echo "::error::Required secret VERCEL_API_URL or VERCEL_URL is not configured for analytics sync. Failing closed."
+              echo "::error::Required secret VERCEL_API_URL is not configured for analytics sync. Failing closed."
               exit 1
             fi
 
@@ -74,10 +75,41 @@ jobs:
               exit 1
             fi
 
-            curl -s -f -X POST \
+            curl -s -f -X GET \
               "${TARGET_URL%/}/api/cron/analytics" \
               -H "Authorization: Bearer $SECRET_KEY"
             echo "✅ Analytics sync triggered"
           else
             echo "⏭️ Skipping analytics sync (not midnight UTC)"
+          fi
+
+  publish-queue:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: trigger-pipeline
+    steps:
+      - name: Process 24/7 Publish Queue (Respects DB autoPublishOnline & daily cap)
+        env:
+          TARGET_URL: ${{ secrets.VERCEL_API_URL }}
+          SECRET_KEY: ${{ secrets.PIPELINE_SECRET }}
+        run: |
+          if [ -z "$TARGET_URL" ] || [ -z "$SECRET_KEY" ]; then
+            echo "::error::Required secrets VERCEL_API_URL or PIPELINE_SECRET are missing. Failing closed."
+            exit 1
+          fi
+
+          RESPONSE=$(curl -s -w "\n%{http_code}" -X POST \
+            "${TARGET_URL%/}/api/cron/publish" \
+            -H "Authorization: Bearer $SECRET_KEY" \
+            -H "Content-Type: application/json" \
+            -d '{"force": false}')
+
+          HTTP_CODE=$(echo "$RESPONSE" | tail -1)
+          BODY=$(echo "$RESPONSE" | head -n -1)
+          echo "Publish Cron Response: $BODY"
+          echo "HTTP Code: $HTTP_CODE"
+
+          if [ "$HTTP_CODE" -ge 400 ]; then
+            echo "::error::Scheduled publish failed with HTTP $HTTP_CODE"
+            exit 1
           fi
