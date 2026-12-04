@@ -1,22 +1,20 @@
 # Current State
-status: SIMPLYYTR_3_5_ALGORITHM_REACTION_AND_VPH_INTEGRATED
-current_phase: PHASE_27_BEYONDNIKHIL_ALGORITHM_AND_VPH_INTEGRATION
-current_task: youtube-algorithm-step2-t807s-vph-outlier-and-pool-indexing
-last_verified_pipeline: "algorithm_and_vph_methodology_and_24_7_cloud_readiness_suite"
+status: SIMPLYYTR_3_5_SCRUBBED_AND_PUSHED_TO_GITHUB_MAIN
+current_phase: PHASE_28_PUBLIC_REPO_SANITIZATION_COMPLETE
+current_task: git-history-scrubbed-and-force-pushed-ready-for-owner-public-checklist
+last_verified_pipeline: "algorithm_vph_security_legacy_cloud_and_scrubbed_history_suite"
 active_branch: "main"
 primary_workspace_path: "D:\\Projects\\SIMPLYYTR"
 adr_reference: "docs/adr/ADR-011-UNIFIED-STUDIO-UX-AND-CLOUD-24-7-RUNTIME.md"
 
 verification_summary:
+  github_and_public_readiness:
+    - "Sanitized hardcoded Windows user paths (C:\\Users\\Hp\\...) in apps/web/src/app/api/pipeline/podcast/route.ts, scratch/shorts-pipeline/scripts/*.py, scratch/shorts-pipeline/channel_profiles.json, and SIMPLYYTR.code-workspace"
+    - "Created pre-scrub immutable backup mirror at scratch/cleanup/simplyytr-pre-public-backup.git (gitignored)"
+    - "Executed git-filter-repo across all 113 commits on main removing apps/storage/chrome_profile, apps/backend/storage/chrome_profile, apps/backend/storage/debug_create_failed.png, apps/backend/client_secret.json, packages/database/prisma/dev.db, kaggle-worker/__pycache__, and historical fallback tokens via expressions.txt"
+    - "Force-pushed clean sanitized main (9378e74, ~13.6 MB pack, 0 historical leaks) to https://github.com/simply1git/simplyytr.git and synced local main to origin/main"
   algorithm_and_growth_methodology:
-    - "Studied & documented @beyondnikhill huHFNReVll8 (36m30s, focus @ t=807s) in docs/research/BEYONDNIKHIL_YOUTUBE_ALGORITHM_METHODOLOGY.md alongside @jaketrinder's methodology"
-    - "Upgraded scratch/shorts-pipeline/scripts/channel_fetcher.py War Map scout & channel feeds with real publishDate/upload_date parsing, computed Views Per Hour (vph), age_label, duration_tier, active_vph_breakouts, and keyword_supply_gap heuristics"
-    - "Upgraded local_tools/youtube/youtube_packaging_suite.py with algorithm_prediction_blueprint (pool_indexing_keywords, reaction_model_807s [Potential CTR, Expected Watch Time/Impression, Satisfaction, Time-Budget Slot], search_ranking_pillars [Spoken-Audio Relevance, Channel History Discipline, Low-Supply Keyword Wedge], Suggestion Next-Token strategy, and Step 4 Delayed Blow-Up recalibration note)"
-    - "Replaced placeholder % 11 clip scoring in scratch/shorts-pipeline/scripts/dynamic_podcast_pipeline.py with deterministic _compute_clip_packaging_score() synced through /api/pipeline/podcast"
-    - "Surfaced live VPH badges, age labels & Supply/Duration signals in CreatorsIngestView.tsx and YouTube Algorithm Fit (Step 2 Reaction Model) card in InspectorDeck.tsx"
-  ui_ux_and_cloud_readiness:
-    - "Obsidian Studio 8pt/4pt UI overhaul, custom NLE transport bar, 24/7 Docker/Oracle deployment runtime, R2 storage, and OAuth 2.0 refresh flow preserved intact"
+    - "Implemented Beyondnikhil huHFNReVll8 (t=807s Reaction Model, live VPH outlier gate, Pool keywords, Channel History lock) & Jake Trinder methodology across Python pipelines & Obsidian Studio UI"
   safety_preservations:
     - "SystemSettings.autoPublishOnline remains false by default; /api/cron/publish and /api/pipeline/publish enforce fail-closed guards"
-    - "Zero fabricated YT analytics: VPH is computed solely from real YouTube viewCount/publishDate or marked UNKNOWN when absent"
-    - "0 tracked secrets in Git"
+    - "0 tracked secrets across HEAD and all 113 commits in Git history"

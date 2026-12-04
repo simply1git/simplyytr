@@ -1,8 +1,9 @@
 # Next Actions
 
-1. **Test Newly Studied Niche Outliers Live via War Map:**
-   - Open Studio (`http://127.0.0.1:3000`) -> `Creators` -> `War Map Scout` and run a niche query to inspect live **Views Per Hour (`VPH`)**, **Duration Tiers**, and **`3x+` Breakout** targets before curating clips.
-2. **Deploy or Operate 24/7 Unattended:**
-   - Follow [`docs/CLOUD_24_7_DEPLOYMENT.md`](../../docs/CLOUD_24_7_DEPLOYMENT.md) for Oracle Free ARM / Linux Docker (`./deploy.sh`) with OAuth 2.0 `/api/auth/youtube` and optional R2 bucket keys.
-3. **Security Hygiene Reminder:**
-   - Consult [`docs/audit/GIT_HISTORY_CLEANUP_PLAN.md`](../../docs/audit/GIT_HISTORY_CLEANUP_PLAN.md) before pushing Git history publicly.
+1. **Final Checks Before Switching GitHub Visibility to Public:**
+   - Verify you have revoked/rotated historical provider credentials (`myaccount.google.com/device-activity`, Google Cloud OAuth secret, `PIPELINE_SECRET`, R2/Supabase/API keys per [`docs/build-readiness/PHASE_5A_CREDENTIAL_ROTATION_PLAN.md`](../../docs/build-readiness/PHASE_5A_CREDENTIAL_ROTATION_PLAN.md)).
+   - Contact GitHub Support (`https://support.github.com/contact`) to purge any cached unreachable commit views (`0daf3ae`, `f3d038d`, `50845a1`) on `simply1git/simplyytr`, then switch repository visibility to **Public** under **Settings → Danger Zone → Change visibility**.
+2. **Deploy 24/7 Cloud Node (Oracle ARM / VPS):**
+   - Clone `https://github.com/simply1git/simplyytr.git` on your server, configure `.env`, and run `./deploy.sh` per [`docs/CLOUD_24_7_DEPLOYMENT.md`](../../docs/CLOUD_24_7_DEPLOYMENT.md).
+3. **Optional Local Mirror Cleanup:**
+   - After confirming GitHub UI shows only the scrubbed history, you may delete the local backup mirrors inside `scratch/cleanup/` (`simplyytr-pre-public-backup.git`, etc.).

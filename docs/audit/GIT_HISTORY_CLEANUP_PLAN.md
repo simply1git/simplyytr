@@ -175,9 +175,8 @@ Even after force-pushing, GitHub may retain cached views of commits that were pr
 
 - [x] User confirms Google Account sessions revoked via Google Account Security.
 - [x] Local mirror backup created (`scratch/cleanup/simplyytr-backup.git` and immutable `ARCHIVE.git`).
-- [x] `git-filter-repo` executed with `--path apps/storage/chrome_profile --invert-paths --path apps/backend/client_secret.json --invert-paths --path kaggle-worker/__pycache__ --invert-paths --replace-text expressions.txt`.
-- [x] Verified zero search hits for sensitive files, pycache, and fallback tokens across all 106 commits.
-- [x] Origin remote re-configured (`https://github.com/simply1git/simplyytr.git`) in scrubbed mirror.
-- [ ] User executes or authorizes force-push of sanitized history (`git push origin --force --all && git push origin --force --tags`).
-- [ ] GitHub Support requested to clear cached commit objects (`https://support.github.com/contact`).
-- [ ] Working tree synchronized / re-cloned from cleaned repository.
+- [x] `git-filter-repo` executed across all 113 commits on `main` (`--path apps/storage/chrome_profile --invert-paths --path apps/backend/storage/chrome_profile --invert-paths --path apps/backend/storage/debug_create_failed.png --invert-paths --path apps/backend/client_secret.json --invert-paths --path packages/database/prisma/dev.db --invert-paths --path kaggle-worker/__pycache__ --invert-paths --replace-text expressions.txt`).
+- [x] Verified zero hits for `chrome_profile`, `client_secret.json`, `dev.db`, `__pycache__`, and legacy fallback token strings across all 113 scrubbed commits (`13.6 MB` pack).
+- [x] Executed force-push of sanitized `main` (`9378e74`) to `https://github.com/simply1git/simplyytr.git` and aligned local workspace onto `origin/main`.
+- [ ] Verify all provider-side credential rotations per [`PHASE_5A_CREDENTIAL_ROTATION_PLAN.md`](file:///D:/Projects/SIMPLYYTR/docs/build-readiness/PHASE_5A_CREDENTIAL_ROTATION_PLAN.md) before changing visibility.
+- [ ] Request GitHub Support to clear cached unreachable historical commit objects (`0daf3ae`, `f3d038d`, `50845a1`) at `https://support.github.com/contact` and switch repository visibility to Public.
