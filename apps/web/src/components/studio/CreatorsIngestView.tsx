@@ -552,7 +552,6 @@ export function CreatorsIngestView({
                           <p className="text-xs font-bold text-white truncate">{vid.title}</p>
                           <div className="flex items-center gap-1.5 flex-wrap mt-0.5">
                             <span className="text-[10px] font-mono text-zinc-400 truncate">
-                              {vid.duration} {vid.views ? `• ${vid.views}` : ""}
                               {vid.duration} {vid.views ? `• ${vid.views}` : ""} {vid.age_label ? `• ${vid.age_label}` : ""}
                             </span>
                             {(vid.is_breakout || (vid.outlier_multiplier ?? 0) >= 3.0) && (
@@ -710,16 +709,12 @@ export function CreatorsIngestView({
                   <span className="text-lg font-black text-emerald-400 tabular-nums">{scoutResult.ceiling_label}</span>
                 </div>
                 <div className="p-3 rounded-xl bg-black/45 border border-white/[0.06]">
-                  <span className="text-[9px] font-mono uppercase text-zinc-400 block">Breakouts (3x+)</span>
-                  <span className="text-lg font-black text-amber-400 tabular-nums">{scoutResult.breakout_count} found</span>
                   <span className="text-[9px] font-mono uppercase text-zinc-400 block">Breakouts / Live VPH</span>
                   <span className="text-lg font-black text-amber-400 tabular-nums">
                     {scoutResult.breakout_count} ({scoutResult.active_vph_breakouts ?? 0} active VPH)
                   </span>
                 </div>
                 <div className="p-3 rounded-xl bg-black/45 border border-white/[0.06]">
-                  <span className="text-[9px] font-mono uppercase text-zinc-400 block">Top Archetype</span>
-                  <span className="text-sm font-bold text-purple-300 truncate block mt-0.5">
                   <span className="text-[9px] font-mono uppercase text-zinc-400 block">Archetype &amp; Gap</span>
                   <span className="text-xs font-bold text-purple-300 truncate block mt-0.5">
                     {scoutResult.detected_archetypes?.[0]?.archetype || "Direct Topic"}
@@ -732,9 +727,6 @@ export function CreatorsIngestView({
                 </div>
               </div>
 
-              <div className="p-3.5 rounded-xl bg-purple-950/25 border border-purple-500/25 text-xs text-zinc-200 leading-relaxed">
-                <strong className="text-purple-300 font-mono uppercase text-[10px] mr-2">Way In Strategy:</strong>
-                {scoutResult.way_in_strategy}
               <div className="p-3.5 rounded-xl bg-purple-950/25 border border-purple-500/25 text-xs text-zinc-200 leading-relaxed flex flex-col gap-1">
                 <div>
                   <strong className="text-purple-300 font-mono uppercase text-[10px] mr-2">Way In Strategy:</strong>
@@ -757,7 +749,6 @@ export function CreatorsIngestView({
                       <div className="min-w-0">
                         <p className="text-xs font-bold text-white truncate">{cand.title}</p>
                         <div className="flex items-center gap-1.5 flex-wrap mt-0.5">
-                          <span className="text-[10px] font-mono text-zinc-400">{cand.views} • {cand.duration}</span>
                           <span className="text-[10px] font-mono text-zinc-400">
                             {cand.views} • {cand.duration} {cand.age_label ? `• ${cand.age_label}` : ""}
                           </span>

@@ -27,7 +27,7 @@ FFPROBE = "ffprobe"  # from PATH
 TRANSCRIPT_PATH = r"d:\Projects\SIMPLYYTR\scratch\shorts-pipeline\transcripts\podcast_transcript.json"
 VIRAL_MOMENTS_PATH = r"d:\Projects\SIMPLYYTR\scratch\shorts-pipeline\analysis\viral_moments.json"
 OUTPUT_DIR = r"d:\Projects\SIMPLYYTR\scratch\shorts-pipeline\output"
-PODCAST_PATH = r"C:\Users\Hp\Downloads\GHOSTdownloder\Video\How To Build An Unbreakable Mind & Push Beyond Your Limits _ Ayyoub El Osrouti _ FO578 Raj Shamani.mp4"
+PODCAST_PATH = os.path.join(os.path.expanduser("~"), 'Downloads', 'GHOSTdownloder', 'Video', 'How To Build An Unbreakable Mind & Push Beyond Your Limits _ Ayyoub El Osrouti _ FO578 Raj Shamani.mp4')
 
 # ═══════════════════════════════════════════════════════════════
 # STYLE CONFIGURATION — matching the reference short

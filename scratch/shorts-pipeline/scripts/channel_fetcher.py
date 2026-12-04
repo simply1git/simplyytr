@@ -30,9 +30,10 @@ PROFILES_PATH = os.path.join(PIPELINE_DIR, "channel_profiles.json")
 CATALOG_PATH = os.path.join(PIPELINE_DIR, "episodes_catalog.json")
 DOWNLOADS_DIR = os.path.join(PIPELINE_DIR, "downloads")
 
+USER_HOME = os.path.expanduser("~")
 DEFAULT_SEARCH_DIRS = [
-    r"C:\Users\Hp\Downloads\GHOSTdownloder\Video",
-    r"C:\Users\Hp\Downloads",
+    os.path.join(USER_HOME, "Downloads", "GHOSTdownloder", "Video"),
+    os.path.join(USER_HOME, "Downloads"),
     DOWNLOADS_DIR
 ]
 
@@ -328,7 +329,6 @@ def scout_youtube_niche(seed_query: str, limit: int = 12) -> Dict:
         vid_id = entry.get("id")
         vc = int(entry.get("view_count") or 0)
         ch_name = entry.get("channel") or entry.get("uploader") or ""
-        if vid_id and (vc == 0 or not ch_name):
         pub_raw: Any = entry.get("timestamp") or entry.get("release_timestamp") or entry.get("upload_date")
         if vid_id and (vc == 0 or not ch_name or not pub_raw):
             try:
@@ -336,9 +336,8 @@ def scout_youtube_niche(seed_query: str, limit: int = 12) -> Dict:
                     f"https://www.youtube.com/watch?v={vid_id}",
                     headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"}
                 )
-                with urllib.request.urlopen(req, timeout=6) as resp:
-                    html = resp.read(260000).decode("utf-8", errors="ignore")
-                    html = resp.read(280000).decode("utf-8", errors="ignore")
+                with urllib.request.urlopen(req, timeout=8) as resp:
+                    html = resp.read(1800000).decode("utf-8", errors="ignore")
                 if vc == 0:
                     m_vc = re.search(r'"viewCount":"(\d+)"', html)
                     if m_vc:

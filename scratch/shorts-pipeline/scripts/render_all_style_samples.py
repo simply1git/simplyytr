@@ -24,12 +24,12 @@ if SUBTITLES_DIR not in sys.path:
 
 from subtitle_presets import generate_preset_ass, AVAILABLE_PRESETS
 
-RAW_VIDEO = r"C:\Users\Hp\Downloads\This Behaviour Is Making You Mentally Weaker _ Robert Greene _ Raj Shamani Clips_1080p.mp4"
+RAW_VIDEO = os.path.join(os.path.expanduser("~"), 'Downloads', 'This Behaviour Is Making You Mentally Weaker _ Robert Greene _ Raj Shamani Clips_1080p.mp4')
 TRIMMED_WORDS_JSON = os.path.join(REPO_ROOT, "scratch", "shorts-pipeline", "analysis", "trimmed_words.json")
 OUTPUT_DIR = os.path.join(REPO_ROOT, "scratch", "shorts-pipeline", "output_10outof10")
 WHOOSH_SFX = os.path.join(REPO_ROOT, ".agent", "skills", "media-use", "audio", "assets", "sfx", "whoosh-short.mp3")
 BGM_PATH = os.path.join(REPO_ROOT, "scratch", "creative_poc_screen_spray", "sample_B", "ambient_tech_bed.wav")
-BRAIN_DIR = r"C:\Users\Hp\.gemini\antigravity\brain\6001c81e-4bf9-401a-8214-4cd211d2f8f2"
+BRAIN_DIR = os.path.join(os.path.expanduser("~"), '.gemini', 'antigravity', 'brain', '6001c81e-4bf9-401a-8214-4cd211d2f8f2')
 
 # Calibrated Timestamps
 RAW_START_SEC = 1.85   # Speech onset: Raj says "What are small behaviours..."

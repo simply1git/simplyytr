@@ -15,8 +15,8 @@ import json
 import argparse
 import subprocess
 
-CAPCUT_EXE = r"C:\Users\Hp\AppData\Local\CapCut\Apps\9.5.0.4050\CapCut.exe"
-CAPCUT_DRAFT_ROOT = r"C:\Users\Hp\AppData\Local\CapCut\User Data\Projects\com.lveditor.draft"
+CAPCUT_EXE = r"%LOCALAPPDATA%\CapCut\Apps\9.5.0.4050\CapCut.exe"
+CAPCUT_DRAFT_ROOT = r"%LOCALAPPDATA%\CapCut\User Data\Projects\com.lveditor.draft"
 TRANSCRIPT_PATH = r"d:\Projects\SIMPLYYTR\scratch\shorts-pipeline\transcripts\podcast_transcript.json"
 MANIFEST_PATH = r"d:\Projects\SIMPLYYTR\scratch\shorts-pipeline\output_10outof10\manifest_10outof10.json"
 OUTPUT_10OUTOF10 = r"d:\Projects\SIMPLYYTR\scratch\shorts-pipeline\output_10outof10"

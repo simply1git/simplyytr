@@ -4,7 +4,7 @@ import subprocess
 import time
 
 OUTPUT_DIR = 'scratch/shorts-pipeline/output_10outof10'
-PODCAST_PATH = r'C:\Users\Hp\Downloads\GHOSTdownloder\Video\How To Build An Unbreakable Mind & Push Beyond Your Limits _ Ayyoub El Osrouti _ FO578 Raj Shamani.mp4'
+PODCAST_PATH = os.path.join(os.path.expanduser("~"), 'Downloads', 'GHOSTdownloder', 'Video', 'How To Build An Unbreakable Mind & Push Beyond Your Limits _ Ayyoub El Osrouti _ FO578 Raj Shamani.mp4')
 
 # Load transcript
 tdata = json.load(open('scratch/shorts-pipeline/transcripts/podcast_transcript.json', 'r', encoding='utf-8'))

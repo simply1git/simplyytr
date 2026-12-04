@@ -17,7 +17,7 @@ import time
 import re
 
 FFMPEG = r"d:\Projects\SIMPLYYTR\local_tools\bin\ffmpeg.exe"
-PODCAST_PATH = r"C:\Users\Hp\Downloads\GHOSTdownloder\Video\How To Build An Unbreakable Mind & Push Beyond Your Limits _ Ayyoub El Osrouti _ FO578 Raj Shamani.mp4"
+PODCAST_PATH = os.path.join(os.path.expanduser("~"), 'Downloads', 'GHOSTdownloder', 'Video', 'How To Build An Unbreakable Mind & Push Beyond Your Limits _ Ayyoub El Osrouti _ FO578 Raj Shamani.mp4')
 BGM_PATH = r"d:\Projects\SIMPLYYTR\scratch\shorts-pipeline\analysis\ref_deep_dive\outro_music.wav"
 OUTRO_STINGER = r"d:\Projects\SIMPLYYTR\scratch\shorts-pipeline\analysis\ref_deep_dive\ref_outro_clip.mp4"
 TRANSCRIPT_PATH = r"d:\Projects\SIMPLYYTR\scratch\shorts-pipeline\transcripts\podcast_transcript.json"

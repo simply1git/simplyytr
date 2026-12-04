@@ -36,9 +36,10 @@ for _p in (SCRIPTS_DIR, LONG_FORM_DIR, YOUTUBE_PKG_DIR):
     if _p not in sys.path:
         sys.path.insert(0, _p)
 
+USER_HOME = os.path.expanduser("~")
 DEFAULT_SEARCH_DIRS = [
-    r"C:\Users\Hp\Downloads\GHOSTdownloder\Video",
-    r"C:\Users\Hp\Downloads"
+    os.path.join(USER_HOME, "Downloads", "GHOSTdownloder", "Video"),
+    os.path.join(USER_HOME, "Downloads")
 ]
 
 def scan_for_discovered_videos() -> List[Dict]:

@@ -294,8 +294,8 @@
           "outlier_multiplier": 1.8,
           "is_breakout": false,
           "archetype": "Proof / Mechanism Breakdown",
-          "is_local": true,
-          "local_path": "C:\\Users\\Hp\\Downloads\\GHOSTdownloder\\Video\\How To Build An Unbreakable Mind & Push Beyond Your Limits _ Ayyoub El Osrouti _ FO578 Raj Shamani.mp4",
+          "is_local": false,
+          "local_path": null,
           "source_channel_handle": "@rajshamani",
           "source_channel_name": "Raj Shamani"
         }

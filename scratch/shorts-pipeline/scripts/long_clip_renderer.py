@@ -22,7 +22,7 @@ from typing import Dict, List, Optional
 
 LOCAL_FFMPEG = r"d:\Projects\SIMPLYYTR\local_tools\bin\ffmpeg.exe"
 FFMPEG = LOCAL_FFMPEG if os.path.exists(LOCAL_FFMPEG) else "ffmpeg"
-DEFAULT_PODCAST = r"C:\Users\Hp\Downloads\GHOSTdownloder\Video\How To Build An Unbreakable Mind & Push Beyond Your Limits _ Ayyoub El Osrouti _ FO578 Raj Shamani.mp4"
+DEFAULT_PODCAST = os.path.join(os.path.expanduser("~"), 'Downloads', 'GHOSTdownloder', 'Video', 'How To Build An Unbreakable Mind & Push Beyond Your Limits _ Ayyoub El Osrouti _ FO578 Raj Shamani.mp4')
 
 # Curated high-impact semantic callouts for the 623km clip
 DEFAULT_IMPACT_CUES_623KM = [

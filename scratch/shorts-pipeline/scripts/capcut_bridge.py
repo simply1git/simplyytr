@@ -1,7 +1,7 @@
 r"""
 CapCut Draft Bridge for SIMPLYYTR
 Generates native CapCut Desktop projects inside:
-C:\Users\Hp\AppData\Local\CapCut\User Data\Projects\com.lveditor.draft\
+%LOCALAPPDATA%\CapCut\User Data\Projects\com.lveditor.draft\
 
 Allows the user to open CapCut Desktop and find fully assembled viral shorts
 ready for previewing, fine-tuning, CapCut Pro effects, and 4K GPU export.
@@ -14,10 +14,10 @@ import time
 import copy
 import shutil
 
-CAPCUT_DRAFT_ROOT = r"C:\Users\Hp\AppData\Local\CapCut\User Data\Projects\com.lveditor.draft"
+CAPCUT_DRAFT_ROOT = r"%LOCALAPPDATA%\CapCut\User Data\Projects\com.lveditor.draft"
 ROOT_META_PATH = os.path.join(CAPCUT_DRAFT_ROOT, "root_meta_info.json")
 TEMPLATE_DRAFT_PATH = os.path.join(CAPCUT_DRAFT_ROOT, "1106")
-PODCAST_PATH = r"C:\Users\Hp\Downloads\GHOSTdownloder\Video\How To Build An Unbreakable Mind & Push Beyond Your Limits _ Ayyoub El Osrouti _ FO578 Raj Shamani.mp4"
+PODCAST_PATH = os.path.join(os.path.expanduser("~"), 'Downloads', 'GHOSTdownloder', 'Video', 'How To Build An Unbreakable Mind & Push Beyond Your Limits _ Ayyoub El Osrouti _ FO578 Raj Shamani.mp4')
 BGM_PATH = r"d:\Projects\SIMPLYYTR\scratch\shorts-pipeline\analysis\ref_deep_dive\outro_music.wav"
 THUMBS_DIR = r"d:\Projects\SIMPLYYTR\scratch\shorts-pipeline\output_10outof10"
 

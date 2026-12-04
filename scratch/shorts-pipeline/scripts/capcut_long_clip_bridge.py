@@ -1,7 +1,7 @@
 r"""
 CapCut Long Clip Project Bridge for SIMPLYYTR 2.0
 Generates native 16:9 horizontal CapCut Desktop projects inside:
-C:\Users\Hp\AppData\Local\CapCut\User Data\Projects\com.lveditor.draft\
+%LOCALAPPDATA%\CapCut\User Data\Projects\com.lveditor.draft\
 
 Provides full timeline assembly:
 - Track 1: Cold Open Climax Teaser (10-15s) + Main Discussion Segment
@@ -17,10 +17,10 @@ import time
 import copy
 import shutil
 
-CAPCUT_DRAFT_ROOT = r"C:\Users\Hp\AppData\Local\CapCut\User Data\Projects\com.lveditor.draft"
+CAPCUT_DRAFT_ROOT = r"%LOCALAPPDATA%\CapCut\User Data\Projects\com.lveditor.draft"
 ROOT_META_PATH = os.path.join(CAPCUT_DRAFT_ROOT, "root_meta_info.json")
 TEMPLATE_DRAFT_PATH = os.path.join(CAPCUT_DRAFT_ROOT, "1106")
-PODCAST_PATH = r"C:\Users\Hp\Downloads\GHOSTdownloder\Video\How To Build An Unbreakable Mind & Push Beyond Your Limits _ Ayyoub El Osrouti _ FO578 Raj Shamani.mp4"
+PODCAST_PATH = os.path.join(os.path.expanduser("~"), 'Downloads', 'GHOSTdownloder', 'Video', 'How To Build An Unbreakable Mind & Push Beyond Your Limits _ Ayyoub El Osrouti _ FO578 Raj Shamani.mp4')
 
 def create_long_clip_capcut_draft(clip_def: dict) -> str:
     """

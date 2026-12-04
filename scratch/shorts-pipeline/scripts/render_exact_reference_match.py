@@ -23,8 +23,8 @@ from PIL import Image
 
 REPO_ROOT = r"d:\Projects\SIMPLYYTR"
 OUTPUT_DIR = os.path.join(REPO_ROOT, "scratch", "shorts-pipeline", "output_10outof10")
-BRAIN_DIR = r"C:\Users\Hp\.gemini\antigravity\brain\6001c81e-4bf9-401a-8214-4cd211d2f8f2"
-VIDEO_SRC = r"C:\Users\Hp\Downloads\GHOSTdownloder\Video\How To Build An Unbreakable Mind & Push Beyond Your Limits _ Ayyoub El Osrouti _ FO578 Raj Shamani.mp4"
+BRAIN_DIR = os.path.join(os.path.expanduser("~"), '.gemini', 'antigravity', 'brain', '6001c81e-4bf9-401a-8214-4cd211d2f8f2')
+VIDEO_SRC = os.path.join(os.path.expanduser("~"), 'Downloads', 'GHOSTdownloder', 'Video', 'How To Build An Unbreakable Mind & Push Beyond Your Limits _ Ayyoub El Osrouti _ FO578 Raj Shamani.mp4')
 WHOOSH_SFX = os.path.join(REPO_ROOT, ".agent", "skills", "media-use", "audio", "assets", "sfx", "whoosh-short.mp3")
 BGM_PATH = os.path.join(REPO_ROOT, "scratch", "creative_poc_screen_spray", "sample_B", "ambient_tech_bed.wav")
 
@@ -173,7 +173,7 @@ def main():
     print(f"  ✓ Extracted proof frame at 3.5s: {frame_35s}")
     
     # Create Side-by-Side comparison against user reference Image 2
-    user_ref_img = r"C:\Users\Hp\.gemini\antigravity\brain\6001c81e-4bf9-401a-8214-4cd211d2f8f2\.user_uploaded\media_1795526399597_9358f9a6.png"
+    user_ref_img = os.path.join(os.path.expanduser("~"), '.gemini', 'antigravity', 'brain', '6001c81e-4bf9-401a-8214-4cd211d2f8f2', '.user_uploaded', 'media_1795526399597_9358f9a6.png')
     if os.path.exists(user_ref_img):
         im_rendered = Image.open(frame_35s)
         im_user = Image.open(user_ref_img).resize((1080, 1920), Image.Resampling.LANCZOS)

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import fs from "fs";
+import os from "os";
 import path from "path";
 import { exec, spawn, execFileSync } from "child_process";
 import { prisma } from "../../lib/utils";
@@ -32,7 +33,8 @@ function getPythonExe(): string {
     path.resolve(REPO_ROOT, "scratch", "test_kokoro_venv", "Scripts", "python.exe"),
   ];
   if (process.platform === "win32") {
-    candidates.push("C:\\Users\\Hp\\AppData\\Local\\Programs\\Python\\Python312\\python.exe");
+    const localPy = path.join(os.homedir(), "AppData", "Local", "Programs", "Python", "Python312", "python.exe");
+    candidates.push(localPy);
   }
   for (const cand of candidates) {
     if (fs.existsSync(cand)) return cand;
@@ -92,18 +94,23 @@ function loadIngestionStatus() {
   return { active: false, stage: "IDLE", progress: 0, message: "Standby" };
 }
 const DEFAULT_SHORTS_DIR = path.join(PIPELINE_DIR, "output_10outof10");
-const CAPCUT_EXE = process.platform === "win32"
-  ? "C:\\Users\\Hp\\AppData\\Local\\CapCut\\Apps\\9.5.0.4050\\CapCut.exe"
-  : "";
-const CAPCUT_DRAFTS_ROOT = process.platform === "win32"
-  ? "C:\\Users\\Hp\\AppData\\Local\\CapCut\\User Data\\Projects\\com.lveditor.draft"
-  : "";
+const WIN_USER_HOME = os.homedir();
+const CAPCUT_EXE = process.env.CAPCUT_EXE?.trim() || (
+  process.platform === "win32"
+    ? path.join(WIN_USER_HOME, "AppData", "Local", "CapCut", "Apps", "9.5.0.4050", "CapCut.exe")
+    : ""
+);
+const CAPCUT_DRAFTS_ROOT = process.env.CAPCUT_DRAFTS_ROOT?.trim() || (
+  process.platform === "win32"
+    ? path.join(WIN_USER_HOME, "AppData", "Local", "CapCut", "User Data", "Projects", "com.lveditor.draft")
+    : ""
+);
 
 const DEFAULT_SEARCH_DIRS = [
   ...(process.env.MEDIA_SEARCH_DIRS ? process.env.MEDIA_SEARCH_DIRS.split(path.delimiter).filter(Boolean) : []),
   path.join(PIPELINE_DIR, "downloads"),
   ...(process.platform === "win32"
-    ? ["C:\\Users\\Hp\\Downloads\\GHOSTdownloder\\Video", "C:\\Users\\Hp\\Downloads"]
+    ? [path.join(WIN_USER_HOME, "Downloads", "GHOSTdownloder", "Video"), path.join(WIN_USER_HOME, "Downloads")]
     : []),
 ];
 

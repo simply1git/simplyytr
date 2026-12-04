@@ -10,7 +10,7 @@ import time
 import numpy as np
 
 FFMPEG = r"d:\Projects\SIMPLYYTR\local_tools\bin\ffmpeg.exe"
-REF_PATH = r"C:\Users\Hp\Downloads\GHOSTdownloder\Video\Best Advice For Youngsters 🥶🤯 Ft. @rajshamani #shorts #rajshamani.mp4"
+REF_PATH = os.path.join(os.path.expanduser("~"), 'Downloads', 'GHOSTdownloder', 'Video', 'Best Advice For Youngsters 🥶🤯 Ft. @rajshamani #shorts #rajshamani.mp4')
 OUTPUT_DIR = r"d:\Projects\SIMPLYYTR\scratch\shorts-pipeline\analysis"
 
 def run_ffmpeg(args, timeout=60):
