@@ -17,6 +17,7 @@ const episodesDir = args.find((a) => !a.startsWith('--')) || 'D:\\Projects\\SIMP
 const bucket = (args.find((a) => a.startsWith('--bucket=')) || '--bucket=simplyytr-media').split('=')[1];
 const dbName = (args.find((a) => a.startsWith('--db=')) || '--db=simplyytr-studio-db').split('=')[1];
 const skipUpload = args.includes('--sql-only');
+const startIdx = Math.max(1, Number((args.find((a) => a.startsWith('--start=')) || '--start=1').split('=')[1]) || 1);
 const npx = process.platform === 'win32' ? 'npx.cmd' : 'npx';
 
 function sqlStr(v) {
@@ -90,7 +91,7 @@ const totalMb = (clips.reduce((s, c) => s + c.sizeBytes, 0) / 1048576).toFixed(1
 console.log(`Found ${clips.length} final clips (${totalMb} MB) in ${episodesDir}`);
 
 if (!skipUpload) {
-  for (let i = 0; i < clips.length; i++) {
+  for (let i = startIdx - 1; i < clips.length; i++) {
     const c = clips[i];
     const mb = (c.sizeBytes / 1048576).toFixed(1);
     process.stdout.write(`[${i + 1}/${clips.length}] Uploading ${c.r2VideoKey} (${mb} MB)... `);
