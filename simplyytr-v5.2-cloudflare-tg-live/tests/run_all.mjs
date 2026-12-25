@@ -573,4 +573,39 @@ test('17. Cloudflare Worker Telegram Bot + Web Crypto Mini App HMAC + CSV API + 
   const csvJson = await csvRes.json();
   assert.equal(csvJson.ok, true);
   assert.equal(csvJson.rows[0].verdict, 'SCALE_WINNER');
+
+  // R2 path-traversal guard + HTTP Range streaming (206 Partial Content)
+  const badKey = await worker.fetch(new Request('https://worker.test/media/..%2Fsecret.txt'), { MEDIA_BUCKET: {} });
+  assert.equal(badKey.status, 400);
+
+  const rangeRes = await worker.fetch(
+    new Request('https://worker.test/media/episodes/demo/shorts/clip.mp4', {
+      headers: { Range: 'bytes=0-3' },
+    }),
+    {
+      MEDIA_BUCKET: {
+        get: async () => ({
+          body: new Uint8Array([1, 2, 3, 4]),
+          size: 100,
+          range: { offset: 0, length: 4 },
+          httpEtag: '"etag1"',
+          httpMetadata: { contentType: 'video/mp4' },
+        }),
+      },
+    }
+  );
+  assert.equal(rangeRes.status, 206);
+  assert.equal(rangeRes.headers.get('Content-Range'), 'bytes 0-3/100');
+  assert.equal(rangeRes.headers.get('Accept-Ranges'), 'bytes');
+
+  // Invalid channel ID rejected by zero-API RSS outlier scanner
+  const badScan = await worker.fetch(
+    new Request('https://worker.test/api/outliers/scan', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ channelId: 'not_a_uc_id' }),
+    }),
+    {}
+  );
+  assert.equal(badScan.status, 400);
 });

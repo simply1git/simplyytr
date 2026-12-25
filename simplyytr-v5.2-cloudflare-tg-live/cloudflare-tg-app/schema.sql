@@ -18,6 +18,26 @@ CREATE TABLE IF NOT EXISTS creators (
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
+CREATE TABLE IF NOT EXISTS videos (
+  id TEXT PRIMARY KEY,
+  creator_id TEXT NOT NULL DEFAULT 'cr_2',
+  episode_slug TEXT NOT NULL,
+  clip_type TEXT NOT NULL DEFAULT 'SHORT',
+  title TEXT NOT NULL,
+  alt_titles_json TEXT DEFAULT '[]',
+  description TEXT DEFAULT '',
+  tags_json TEXT DEFAULT '[]',
+  hashtags_json TEXT DEFAULT '[]',
+  r2_video_key TEXT NOT NULL,
+  r2_thumb_key TEXT,
+  size_bytes INTEGER NOT NULL DEFAULT 0,
+  rights_status TEXT NOT NULL DEFAULT 'VERIFY_RIGHTS',
+  youtube_status TEXT NOT NULL DEFAULT 'READY',
+  youtube_url TEXT DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  uploaded_at TEXT
+);
+
 CREATE TABLE IF NOT EXISTS render_jobs (
   id TEXT PRIMARY KEY,
   creator_id TEXT NOT NULL,
