@@ -1,0 +1,10 @@
+{
+  "name": "@simplyytr/worker",
+  "version": "3.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "node src/daemon.mjs",
+    "start": "node src/daemon.mjs",
+    "once": "node src/daemon.mjs --once"
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "name": "@simplyytr/core",
+  "version": "3.0.0",
+  "type": "module",
+  "main": "./src/index.mjs",
+  "exports": {
+    ".": "./src/index.mjs",
+    "./crypto": "./src/crypto.mjs",
+    "./auth": "./src/auth.mjs",
+    "./compliance": "./src/complianceGate.mjs",
+    "./channel-architect": "./src/channelArchitect.mjs",
+    "./hub-and-spoke": "./src/hubAndSpokePlanner.mjs",
+    "./youtube-publisher": "./src/youtubePublisher.mjs",
+    "./youtube-analytics": "./src/youtubeAnalytics.mjs",
+    "./bandit": "./src/banditEngine.mjs",
+    "./monetization": "./src/monetizationTracker.mjs",
+    "./telegram": "./src/telegramHub.mjs",
+    "./queue": "./src/jobQueue.mjs"
+  }
+}

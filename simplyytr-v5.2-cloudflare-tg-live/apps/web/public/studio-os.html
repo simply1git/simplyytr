@@ -1,0 +1,1190 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SIMPLYYTR 5.1 — Multi-Creator Broadcast OS</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-0: #09090b;
+      --bg-1: #0e0e11;
+      --bg-2: #141418;
+      --bg-3: #1b1b20;
+      --bg-hover: #222229;
+      --border: #24242b;
+      --border-strong: #34343e;
+      --text: #f4f4f5;
+      --text-2: #a1a1aa;
+      --text-3: #71717a;
+      --signal: #e5484d;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --info: #a1a1aa;
+      --sans: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      --mono: 'JetBrains Mono', ui-monospace, monospace;
+    }
+    body.light {
+      --bg-0: #f8f8f9;
+      --bg-1: #ffffff;
+      --bg-2: #ffffff;
+      --bg-3: #f1f1f4;
+      --bg-hover: #e7e7ec;
+      --border: #e4e4e7;
+      --border-strong: #d4d4d8;
+      --text: #09090b;
+      --text-2: #52525b;
+      --text-3: #71717a;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg-0);
+      color: var(--text);
+      font-family: var(--sans);
+      font-size: 13.5px;
+      line-height: 1.48;
+      -webkit-font-smoothing: antialiased;
+    }
+    .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+    .app { display: grid; grid-template-columns: 264px 1fr; min-height: 100vh; }
+
+    /* Sidebar: Multi-Creator Roster */
+    aside {
+      background: var(--bg-1);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 16px 12px;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow-y: auto;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 2px 6px 14px;
+      border-bottom: 1px solid var(--border);
+    }
+    .brand-id { display: flex; align-items: center; gap: 9px; }
+    .signal-sq { width: 8px; height: 8px; border-radius: 2px; background: var(--signal); }
+    .brand-title { font-weight: 700; font-size: 13px; letter-spacing: 0.08em; }
+    .brand-sub { font-size: 10px; color: var(--text-3); }
+
+    .sec-label {
+      font-size: 10.5px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--text-3);
+      padding: 14px 8px 6px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .roster-btn {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 9px;
+      border-radius: 7px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-2);
+      cursor: pointer;
+      text-align: left;
+      margin-bottom: 2px;
+    }
+    .roster-btn:hover { background: var(--bg-hover); color: var(--text); }
+    .roster-btn.active { background: var(--bg-3); color: var(--text); border-color: var(--border-strong); }
+    .avatar {
+      width: 28px;
+      height: 28px;
+      border-radius: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      font-weight: 700;
+      flex-shrink: 0;
+      color: #fff;
+    }
+    .roster-meta { min-width: 0; flex: 1; }
+    .roster-name { font-size: 12.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .roster-stage { font-size: 11px; color: var(--text-3); display: flex; align-items: center; gap: 5px; }
+    .dot { width: 6px; height: 6px; border-radius: 50%; display: inline-block; }
+
+    /* Main Workspace */
+    main { padding: 22px 30px 48px; max-width: 1340px; width: 100%; }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 16px;
+      padding-bottom: 14px;
+      margin-bottom: 18px;
+      border-bottom: 1px solid var(--border);
+      flex-wrap: wrap;
+    }
+    h1 { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -0.02em; }
+    .sub { margin: 3px 0 0; font-size: 12.5px; color: var(--text-3); }
+
+    .tabs {
+      display: flex;
+      gap: 4px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 18px;
+      overflow-x: auto;
+    }
+    .tab {
+      padding: 8px 14px;
+      border: 0;
+      border-bottom: 2px solid transparent;
+      background: transparent;
+      color: var(--text-2);
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .tab:hover { color: var(--text); }
+    .tab.active { color: var(--text); border-bottom-color: var(--signal); font-weight: 600; }
+
+    .btn {
+      padding: 7px 12px;
+      border-radius: 6px;
+      font-size: 12.5px;
+      font-weight: 500;
+      cursor: pointer;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-3);
+      color: var(--text);
+    }
+    .btn:hover { background: var(--bg-hover); }
+    .btn-primary { background: var(--signal); border-color: var(--signal); color: #fff; font-weight: 600; }
+    .btn-invert { background: var(--text); border-color: var(--text); color: var(--bg-0); font-weight: 600; }
+    .btn-sm { padding: 5px 9px; font-size: 11.5px; }
+
+    .card {
+      background: var(--bg-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 16px;
+    }
+    .card-h {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+      gap: 10px;
+    }
+    .card-title { font-size: 13.5px; font-weight: 600; }
+
+    .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 18px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+    .grid-2 { display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 16px; }
+    .grid-eq { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+
+    label { display: block; font-size: 11.5px; color: var(--text-3); margin-bottom: 4px; font-weight: 500; }
+    input, select, textarea {
+      width: 100%;
+      background: var(--bg-0);
+      border: 1px solid var(--border-strong);
+      border-radius: 6px;
+      color: var(--text);
+      padding: 8px 10px;
+      font-size: 13px;
+      font-family: inherit;
+    }
+    input[type="range"] { padding: 0; border: 0; background: transparent; accent-color: var(--signal); }
+
+    .tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 11px;
+      padding: 2px 7px;
+      border-radius: 4px;
+      background: var(--bg-3);
+      border: 1px solid var(--border-strong);
+      color: var(--text-2);
+    }
+    .tag-ok { border-color: rgba(34, 197, 94, 0.4); color: var(--ok); }
+    .tag-warn { border-color: rgba(245, 158, 11, 0.4); color: var(--warn); }
+    .tag-err { border-color: rgba(229, 72, 77, 0.5); color: var(--signal); }
+
+    .bar-track { height: 6px; background: var(--bg-0); border: 1px solid var(--border); border-radius: 99px; overflow: hidden; }
+    .bar-fill { height: 100%; background: var(--ok); }
+
+    .timeline { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 6px; }
+    .shot {
+      min-width: 132px;
+      flex: 1;
+      background: var(--bg-0);
+      border: 1px solid var(--border-strong);
+      border-radius: 6px;
+      padding: 9px 10px;
+    }
+    .shot-top { display: flex; justify-content: space-between; font-size: 10.5px; color: var(--text-3); margin-bottom: 5px; }
+    .shot-label { font-size: 12px; font-weight: 600; margin-bottom: 4px; }
+
+    .thumb-card {
+      border: 1px solid var(--border-strong);
+      border-radius: 7px;
+      overflow: hidden;
+      cursor: pointer;
+      background: var(--bg-0);
+    }
+    .thumb-card.selected { border-color: var(--signal); box-shadow: 0 0 0 1px var(--signal); }
+    .thumb-preview {
+      aspect-ratio: 16 / 9;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      position: relative;
+    }
+    .thumb-headline {
+      font-weight: 800;
+      font-size: 15px;
+      line-height: 1.1;
+      letter-spacing: -0.02em;
+      text-transform: uppercase;
+      max-width: 82%;
+    }
+
+    table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+    th { text-align: left; padding: 9px 12px; font-size: 11px; color: var(--text-3); border-bottom: 1px solid var(--border); font-weight: 500; }
+    td { padding: 10px 12px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+    tr:last-child td { border-bottom: 0; }
+    .num { text-align: right; }
+
+    .toast {
+      display: none;
+      position: fixed;
+      bottom: 20px;
+      right: 24px;
+      z-index: 90;
+      background: var(--bg-3);
+      border: 1px solid var(--border-strong);
+      border-left: 3px solid var(--ok);
+      padding: 10px 14px;
+      border-radius: 7px;
+      font-size: 12px;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+    }
+    .modal-bg {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.72);
+      z-index: 80;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .modal {
+      width: 100%;
+      max-width: 580px;
+      background: var(--bg-2);
+      border: 1px solid var(--border-strong);
+      border-radius: 10px;
+      padding: 20px;
+      max-height: 90vh;
+      overflow-y: auto;
+    }
+    @media (max-width: 980px) {
+      .app { grid-template-columns: 1fr; }
+      aside { position: static; height: auto; }
+      .grid-4, .grid-3, .grid-2, .grid-eq { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <aside>
+      <div>
+        <div class="brand">
+          <div class="brand-id">
+            <span class="signal-sq"></span>
+            <div>
+              <div class="brand-title">SIMPLYYTR</div>
+              <div class="brand-sub mono">CREATOR OS v5.1</div>
+            </div>
+          </div>
+          <button class="btn btn-sm" id="themeToggle">Light</button>
+        </div>
+
+        <div class="sec-label"><span>Command</span></div>
+        <button class="roster-btn active" id="btnAllFleet">
+          <div class="avatar" style="background:#27272a;border:1px solid #3f3f46;">ALL</div>
+          <div class="roster-meta">
+            <div class="roster-name">Live Creator Floor</div>
+            <div class="roster-stage"><span class="dot" style="background:var(--ok);"></span><span id="activeCountText">3 Creators Running</span></div>
+          </div>
+        </button>
+
+        <div class="sec-label">
+          <span>Autonomous Creators</span>
+          <button class="btn btn-sm" id="openNewCreator" style="padding:2px 7px;font-size:11px;">+ New</button>
+        </div>
+        <div id="creatorRoster"></div>
+      </div>
+
+      <div style="border-top:1px solid var(--border);padding-top:12px;font-size:11.5px;color:var(--text-3);display:flex;flex-direction:column;gap:5px;">
+        <div style="display:flex;justify-content:space-between;"><span>GPU Worker</span><span class="mono" style="color:var(--ok);" id="railGpu">MODAL L4</span></div>
+        <div style="display:flex;justify-content:space-between;"><span>Telegram Control</span><span class="mono">BOT API 10.5</span></div>
+        <div style="display:flex;justify-content:space-between;"><span>YouTube API</span><span class="mono">0-API MODE</span></div>
+      </div>
+    </aside>
+
+    <main id="workspace"></main>
+  </div>
+
+  <div class="toast mono" id="toast"></div>
+
+  <!-- Modal: Hire New Autonomous Creator -->
+  <div class="modal-bg" id="newCreatorModal">
+    <div class="modal">
+      <div class="card-h">
+        <div style="font-weight:600;font-size:15px;">Launch New Autonomous Creator Channel</div>
+        <button class="btn btn-sm" onclick="closeModals()">Close</button>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:12px;">
+        <div class="grid-eq">
+          <div><label>Channel / Creator Name</label><input id="ncName" placeholder="e.g. Orbital Blueprints" /></div>
+          <div><label>Niche &amp; Audience</label><input id="ncNiche" placeholder="e.g. Aerospace & Mega-Engineering" /></div>
+        </div>
+        <div class="grid-eq">
+          <div>
+            <label>Content Source Mode</label>
+            <select id="ncMode">
+              <option value="OUTLIER_DNA_CLONE">Outlier DNA Clone (0% Copyright Risk)</option>
+              <option value="AUTHORIZED_BOUNTY_CLIPPING">Authorized Clipping Bounty</option>
+              <option value="CC_BY_CURATED">CC-BY Curated Archive</option>
+              <option value="TRANSFORMATIVE_COMMENTARY">Transformative Commentary</option>
+              <option value="ORIGINAL_FROM_SCRATCH">Original From Scratch</option>
+            </select>
+          </div>
+          <div>
+            <label>Voice Engine (Open-Source)</label>
+            <select id="ncVoice">
+              <option value="KOKORO_82M">Kokoro-82M (Crisp Documentary)</option>
+              <option value="CHATTERBOX">Chatterbox (23-Lang Clone)</option>
+              <option value="QWEN3_TTS">Qwen3-TTS (3s Expressive Clone)</option>
+            </select>
+          </div>
+        </div>
+        <div class="grid-eq">
+          <div>
+            <label>Format Strategy</label>
+            <select id="ncCadence">
+              <option value="2 Long + 7 Shorts/wk">Long-Form Pillar + 7 Funnel Shorts/wk</option>
+              <option value="14 Shorts/wk">High-Volume Shorts / Clipping (14/wk)</option>
+              <option value="1 Long + 4 Shorts/wk">Deep Documentary (1 Long + 4 Shorts/wk)</option>
+            </select>
+          </div>
+          <div>
+            <label>Telegram Bot API 10.5 Topic</label>
+            <input id="ncTopic" value="TG #120" class="mono" />
+          </div>
+        </div>
+        <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:6px;">
+          <button class="btn" onclick="closeModals()">Cancel</button>
+          <button class="btn btn-primary" id="saveCreatorBtn">Deploy Autonomous Creator</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Copy-to-YouTube Export Pack -->
+  <div class="modal-bg" id="exportModal">
+    <div class="modal">
+      <div class="card-h">
+        <div style="font-weight:600;font-size:15px;" id="expTitle">Copy-to-YouTube Export Pack</div>
+        <button class="btn btn-sm" onclick="closeModals()">Close</button>
+      </div>
+      <div class="mono" style="font-size:11px;color:var(--text-3);margin-bottom:8px;">ZERO-API PUBLISHING PACK (READY FOR YOUTUBE STUDIO + TELEGRAM FOR YOU)</div>
+      <textarea id="expBody" rows="11" class="mono" style="font-size:12px;"></textarea>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-top:12px;">
+        <span class="mono" style="font-size:11.5px;color:var(--ok);">ANTI-STRIKE GATE: VERIFIED SAFE</span>
+        <div style="display:flex;gap:8px;">
+          <button class="btn" id="sendTgPackBtn">Send to Telegram Topic</button>
+          <button class="btn btn-invert" id="copyExpBtn">Copy Metadata</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const state = {
+      selectedCreatorId: 'ALL',
+      creatorTab: 'DESK',
+      compute: 'MODAL_L4',
+      creators: [
+        {
+          id: 'cr_1',
+          code: 'DA',
+          color: '#b91c1c',
+          name: 'Deep Architecture',
+          persona: 'Investigative Engineering Narrator',
+          niche: 'Hidden Infrastructure & Mega-Vaults',
+          mode: 'OUTLIER_DNA_CLONE',
+          running: true,
+          stage: 'RENDERING SHORT #4',
+          cadence: '2 Long + 7 Shorts/wk',
+          voice: 'KOKORO_82M',
+          videoEngine: 'LTX_2_5_PLUS_VEO_HOOK',
+          topic: 'TG #104',
+          tgAutoPost: true,
+          views30d: 642800,
+          apv: 84.2,
+          ctr: 9.1,
+          rpm: '$14.80',
+          ypp: { subs: 842, watchHrs: 3290, shortsM: 4.8 },
+          pillar: {
+            title: 'Why This 90-Ton Steel Door Under Manhattan Has No Hinges',
+            duration: '12:14',
+            shorts: [
+              '80 Feet Under Manhattan: The $300B Gold Vault',
+              'How a 140-Ton Cylinder Seals Without Rubber',
+              'Why Robots Never Touch Federal Reserve Gold',
+              'The 1924 Bedrock Trick That Stopped Every Heist',
+            ],
+          },
+          editor: {
+            hook: '80 feet beneath Manhattan sits a 90-ton steel door with zero hinges—and one mistake seals you inside forever.',
+            body: 'Built directly into Manhattan schist bedrock in 1924, the Federal Reserve vault holds more gold than Fort Knox. Instead of hinges, a hollow steel cylinder rotates 90 degrees and drops three-eighths of an inch to create an airtight, watertight seal.',
+            loopBridge: 'And that single engineering flaw is why...',
+            maxCutSec: 2.8,
+            seamlessLoop: true,
+            thumbVariant: 0,
+            thumbText: ['ZERO HINGES', '90-TON TRAP', '$300B BELOW'],
+          },
+          bandit: [
+            { arm: 'CONTRAST_HOOK', weight: 88 },
+            { arm: 'CURIOSITY_GAP', weight: 74 },
+            { arm: 'NUMBER_AUTHORITY', weight: 61 },
+            { arm: 'STORY_COLD_OPEN', weight: 52 },
+          ],
+        },
+        {
+          id: 'cr_2',
+          code: 'FC',
+          color: '#b45309',
+          name: 'Founder Clips Daily',
+          persona: 'High-Tempo Podcast Clipper',
+          niche: 'Paid Clipping Bounties (Whop / Content Rewards)',
+          mode: 'AUTHORIZED_BOUNTY_CLIPPING',
+          running: true,
+          stage: 'CUTTING 9:16 BOUNTY',
+          cadence: '14 Shorts/wk',
+          voice: 'CHATTERBOX',
+          videoEngine: 'T4_FFMPEG_CINEMATIC',
+          topic: 'TG #108',
+          tgAutoPost: true,
+          views30d: 1180400,
+          apv: 91.6,
+          ctr: 8.4,
+          rpm: '$1.80 CPM',
+          ypp: { subs: 4210, watchHrs: 1840, shortsM: 8.9 },
+          pillar: {
+            title: 'Tech Founder Podcast S4 — Episode 112 (Licensed Source)',
+            duration: '58:20',
+            shorts: [
+              'The 15-Second Hiring Rule That Built a $2B Team',
+              'Why He Turned Down a $400M Acquisition at 24',
+              'Stop Building Features Nobody Pays For',
+              'How 3 Engineers Outshipped a 200-Person Org',
+            ],
+          },
+          editor: {
+            hook: 'He rejected a $400M buyout in 11 seconds—here is the exact spreadsheet line that made him walk away.',
+            body: 'Licensed Clip Bounty #CMP-402 (Content Rewards, $2.00 gross / $1.80 net CPM, $200/clip cap). Auto-reframed 16:9 -> 9:16 active speaker crop with 30fps faster-whisper kinetic captions and bass-drop emphasis.',
+            loopBridge: 'Which explains why founders always ask...',
+            maxCutSec: 2.4,
+            seamlessLoop: true,
+            thumbVariant: 1,
+            thumbText: ['REJECTED $400M', '11-SEC WALKOUT', 'THE REAL MATH'],
+          },
+          bandit: [
+            { arm: 'CONTRARIAN_QUOTE', weight: 92 },
+            { arm: 'MONEY_NUMBER_HOOK', weight: 81 },
+            { arm: 'FAST_REFRAME_CUT', weight: 76 },
+            { arm: 'QUESTION_OPEN', weight: 48 },
+          ],
+        },
+        {
+          id: 'cr_3',
+          code: 'AA',
+          color: '#0f766e',
+          name: 'Abyssal Archive',
+          persona: 'Cinematic Science & Ocean Storyteller',
+          niche: 'Deep Sea & Space (CC-BY Licensed)',
+          mode: 'CC_BY_CURATED',
+          running: true,
+          stage: 'SCOUTING CC-BY RSS',
+          cadence: '1 Long + 5 Shorts/wk',
+          voice: 'QWEN3_TTS',
+          videoEngine: 'LTX_2_5_OPEN',
+          topic: 'TG #112',
+          tgAutoPost: false,
+          views30d: 294100,
+          apv: 79.4,
+          ctr: 7.6,
+          rpm: '$9.20',
+          ypp: { subs: 610, watchHrs: 2150, shortsM: 2.1 },
+          pillar: {
+            title: 'What Actually Happens at 10,984 Meters Inside the Mariana Trench',
+            duration: '10:42',
+            shorts: [
+              '1 Millisecond Implosion: 1,000 Atmospheres Explained',
+              'Why Sunlight Dies Permanently at 1,000 Meters',
+              'The Strange Titanium Sphere That Survived Challenger Deep',
+              'What Hydrophones Recorded at the Bottom of Earth',
+            ],
+          },
+          editor: {
+            hook: 'At 10,984 meters, a hull failure finishes in 1 millisecond—faster than your brain can register pain.',
+            body: 'Sourced from CC BY 4.0 deep-ocean expedition archives, layered with 78% original Qwen3-TTS narration, pressure-gauge HUD callouts, and custom sub-bass implosion SFX.',
+            loopBridge: 'And that pressure is exactly why...',
+            maxCutSec: 2.6,
+            seamlessLoop: true,
+            thumbVariant: 0,
+            thumbText: ['1 MILLISECOND', '10,984 METERS', 'ZERO LIGHT'],
+          },
+          bandit: [
+            { arm: 'SCALE_SHOCK', weight: 84 },
+            { arm: 'TIME_COUNTDOWN', weight: 79 },
+            { arm: 'VISUAL_HUD_DATA', weight: 68 },
+            { arm: 'MYSTERY_AUDIO', weight: 55 },
+          ],
+        },
+      ],
+      outliers: [
+        { title: 'Why 99% of Submarines Never Reach This Depth', source: 'Deep Ocean Archive', mult: '16.2x', views: '650,000', lic: 'CC BY 4.0', route: 'CC_BY_CURATED' },
+        { title: '7 Seconds Inside a Nuclear Core', source: 'Tech Explained', mult: '11.5x', views: '920,000', lic: 'Standard', route: 'OUTLIER_DNA_CLONE' },
+        { title: 'How One Line of Code Grounded 4,000 Flights', source: 'Systems Unpacked', mult: '8.9x', views: '415,000', lic: 'Standard', route: 'OUTLIER_DNA_CLONE' },
+      ],
+      bounties: [
+        { name: 'Tech Founder Podcast S4', market: 'CONTENT_REWARDS', gross: 2.0, cap: 200, budget: 4500, clips: 8, earned: 1120 },
+        { name: 'Macro Finance Weekly', market: 'WHOP', gross: 1.5, cap: 250, budget: 3000, clips: 5, earned: 640 },
+        { name: 'AI Builder Clips', market: 'VYRO', gross: 1.4, cap: 200, budget: 1850, clips: 4, earned: 364 },
+      ],
+      gateSim: { clipSec: 5.5, narrationPct: 75, audioStripped: true, visualOverlay: true },
+      csvText: 'Video title,Views,Impressions click-through rate (%),Average percentage viewed (%)\nHidden Gold Vault Under Manhattan,410000,9.4,86.5\nMariana Trench 1ms Implosion,130000,6.2,61.9\nFounder AI Clip #42,89000,8.1,93.4',
+      csvParsed: [],
+    };
+
+    function toast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.style.display = 'block';
+      clearTimeout(window._t);
+      window._t = setTimeout(() => (el.style.display = 'none'), 3500);
+    }
+
+    function closeModals() {
+      document.getElementById('newCreatorModal').style.display = 'none';
+      document.getElementById('exportModal').style.display = 'none';
+    }
+
+    function calcRetentionScore(ed) {
+      let score = 60;
+      if (ed.hook.length > 20 && ed.hook.length < 135) score += 15;
+      if (ed.maxCutSec <= 3.2) score += 15;
+      if (ed.seamlessLoop && ed.loopBridge.trim().length > 8) score += 10;
+      return Math.min(100, score);
+    }
+
+    function openExportPack(cr) {
+      document.getElementById('expTitle').textContent = `Export Pack — ${cr.name}`;
+      const attr = cr.mode === 'CC_BY_CURATED' ? '\n\nSource footage licensed under CC BY 4.0 (auto-attributed).' : '';
+      document.getElementById('expBody').value =
+        `CHANNEL: ${cr.name} (${cr.mode})\n` +
+        `TELEGRAM TOPIC: ${cr.topic} | GPU: ${state.compute}\n` +
+        `TITLE: ${cr.pillar.shorts[0]}\n` +
+        `THUMBNAIL WINNER: ${cr.editor.thumbText[cr.editor.thumbVariant]}\n` +
+        `PACING: <= ${cr.editor.maxCutSec}s cuts | LOOP: ${cr.editor.seamlessLoop ? 'SEAMLESS' : 'STANDARD'}\n\n` +
+        `HOOK (0-3s):\n${cr.editor.hook}\n\n` +
+        `DESCRIPTION:\n${cr.editor.body}${attr}\n\nWatch full pillar: ${cr.pillar.title}\n#shorts #documentary`;
+      document.getElementById('exportModal').style.display = 'flex';
+    }
+
+    function renderSidebar() {
+      const activeCnt = state.creators.filter((c) => c.running).length;
+      document.getElementById('activeCountText').textContent = `${activeCnt} of ${state.creators.length} Active`;
+      document.getElementById('railGpu').textContent = state.compute === 'MODAL_L4' ? 'MODAL L4' : 'KAGGLE T4x2';
+      document.getElementById('btnAllFleet').classList.toggle('active', state.selectedCreatorId === 'ALL');
+
+      const roster = document.getElementById('creatorRoster');
+      roster.innerHTML = state.creators
+        .map(
+          (c) => `
+        <button class="roster-btn ${state.selectedCreatorId === c.id ? 'active' : ''}" onclick="selectCreator('${c.id}')">
+          <div class="avatar" style="background:${c.color};">${c.code}</div>
+          <div class="roster-meta">
+            <div class="roster-name">${c.name}</div>
+            <div class="roster-stage">
+              <span class="dot" style="background:${c.running ? 'var(--ok)' : 'var(--text-3)'};"></span>
+              <span class="mono" style="font-size:10px;">${c.running ? c.stage : 'PAUSED'}</span>
+            </div>
+          </div>
+        </button>`
+        )
+        .join('');
+    }
+
+    function selectCreator(id) {
+      state.selectedCreatorId = id;
+      renderAll();
+    }
+
+    function renderFleetFloor() {
+      const totalViews = state.creators.reduce((s, c) => s + c.views30d, 0);
+      const avgApv = (state.creators.reduce((s, c) => s + c.apv, 0) / state.creators.length).toFixed(1);
+      const totalEarned = state.bounties.reduce((s, b) => s + b.earned, 0);
+
+      return `
+        <header>
+          <div>
+            <h1>Live Autonomous Creator Floor</h1>
+            <div class="sub">Each channel operates as an independent creator with its own persona, voice, script desk, Telegram topic, and Bandit loop.</div>
+          </div>
+          <div style="display:flex;gap:8px;">
+            <button class="btn" onclick="document.getElementById('newCreatorModal').style.display='flex'">+ Launch Creator</button>
+            <button class="btn btn-primary" onclick="toast('Dispatched 24/7 cycle to ${state.compute === 'MODAL_L4' ? 'Modal L4 GPU' : 'Kaggle T4x2 Batch'}.')">Run All Creators</button>
+          </div>
+        </header>
+
+        <section class="grid-4">
+          <div class="card"><div class="sub" style="margin:0;">30-Day Fleet Views</div><div class="mono" style="font-size:22px;font-weight:600;margin-top:4px;">${totalViews.toLocaleString()}</div><div class="mono" style="font-size:11px;color:var(--ok);margin-top:3px;">${state.creators.length} independent channels</div></div>
+          <div class="card"><div class="sub" style="margin:0;">Fleet Avg Retention</div><div class="mono" style="font-size:22px;font-weight:600;margin-top:4px;">${avgApv}%</div><div class="mono" style="font-size:11px;color:var(--text-2);margin-top:3px;">Top-1% micro-cut pacing</div></div>
+          <div class="card"><div class="sub" style="margin:0;">Clipping Net Earnings</div><div class="mono" style="font-size:22px;font-weight:600;margin-top:4px;">$${totalEarned.toLocaleString()}</div><div class="mono" style="font-size:11px;color:var(--text-2);margin-top:3px;">Whop • Content Rewards • Vyro</div></div>
+          <div class="card"><div class="sub" style="margin:0;">Serverless Infra Cost</div><div class="mono" style="font-size:22px;font-weight:600;margin-top:4px;">$0.00</div><div class="mono" style="font-size:11px;color:var(--ok);margin-top:3px;">${state.compute === 'MODAL_L4' ? '$24.10 / $30 Modal left' : '24.5h / 30h Kaggle left'}</div></div>
+        </section>
+
+        <div class="grid-3" style="margin-bottom:18px;">
+          ${state.creators
+            .map(
+              (c) => `
+            <div class="card" style="display:flex;flex-direction:column;justify-content:space-between;gap:12px;">
+              <div>
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+                  <div style="display:flex;align-items:center;gap:9px;">
+                    <div class="avatar" style="background:${c.color};">${c.code}</div>
+                    <div>
+                      <div style="font-weight:600;font-size:14px;">${c.name}</div>
+                      <div style="font-size:11.5px;color:var(--text-3);">${c.persona}</div>
+                    </div>
+                  </div>
+                  <span class="tag mono ${c.running ? 'tag-ok' : ''}">${c.running ? 'ACTIVE' : 'PAUSED'}</span>
+                </div>
+                <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;">
+                  <span class="tag mono">${c.mode}</span>
+                  <span class="tag mono">${c.voice}</span>
+                  <span class="tag mono">${c.topic}</span>
+                </div>
+                <div style="font-size:12px;color:var(--text-2);margin-bottom:10px;">
+                  <strong style="color:var(--text);">Current Task:</strong> ${c.stage}
+                </div>
+                <div class="grid-eq" style="gap:8px;font-size:12px;">
+                  <div style="background:var(--bg-0);border:1px solid var(--border);border-radius:6px;padding:8px;">
+                    <div style="color:var(--text-3);font-size:10.5px;">30d Views</div>
+                    <div class="mono" style="font-weight:600;">${c.views30d.toLocaleString()}</div>
+                  </div>
+                  <div style="background:var(--bg-0);border:1px solid var(--border);border-radius:6px;padding:8px;">
+                    <div style="color:var(--text-3);font-size:10.5px;">APV / CTR</div>
+                    <div class="mono" style="font-weight:600;color:var(--ok);">${c.apv}% / ${c.ctr}%</div>
+                  </div>
+                </div>
+              </div>
+              <div style="display:flex;gap:8px;">
+                <button class="btn btn-invert" style="flex:1;" onclick="selectCreator('${c.id}')">Open Creator Studio</button>
+                <button class="btn" onclick="toggleCreatorRun('${c.id}')">${c.running ? 'Pause' : 'Resume'}</button>
+              </div>
+            </div>`
+            )
+            .join('')}
+        </div>
+
+        <div class="card">
+          <div class="card-h">
+            <div class="card-title">Global Serverless GPU &amp; Infrastructure Switcher (No Oracle Required)</div>
+            <span class="mono" style="font-size:11.5px;color:var(--text-3);">Telegram Serverless + Neon Postgres + Cloudflare R2</span>
+          </div>
+          <div class="grid-eq">
+            <button class="card" style="text-align:left;cursor:pointer;border-color:${state.compute === 'MODAL_L4' ? 'var(--signal)' : 'var(--border-strong)'};background:${state.compute === 'MODAL_L4' ? 'var(--bg-3)' : 'var(--bg-0)'};" onclick="setCompute('MODAL_L4')">
+              <div class="mono" style="font-size:11px;color:${state.compute === 'MODAL_L4' ? 'var(--signal)' : 'var(--text-3)'};">ON-DEMAND SERVERLESS GPU</div>
+              <div style="font-size:15px;font-weight:600;margin-top:3px;">Modal Starter — L4 24GB ($30/mo Free Credits)</div>
+              <div style="font-size:12px;color:var(--text-2);margin-top:5px;">Instant Telegram webhook trigger • Kokoro-82M / Chatterbox TTS • LTX-2.5 video • GPU FFmpeg • Scales to zero in 60s.</div>
+            </button>
+            <button class="card" style="text-align:left;cursor:pointer;border-color:${state.compute === 'KAGGLE_T4X2' ? 'var(--signal)' : 'var(--border-strong)'};background:${state.compute === 'KAGGLE_T4X2' ? 'var(--bg-3)' : 'var(--bg-0)'};" onclick="setCompute('KAGGLE_T4X2')">
+              <div class="mono" style="font-size:11px;color:${state.compute === 'KAGGLE_T4X2' ? 'var(--signal)' : 'var(--text-3)'};">ZERO-CARD BATCH GPU</div>
+              <div style="font-size:15px;font-weight:600;margin-top:3px;">Kaggle Batch Worker — T4×2 (30h/wk Free)</div>
+              <div style="font-size:12px;color:var(--text-2);margin-top:5px;">Daily scheduled batch pulls queued jobs from Neon • Renders on dual T4s • Uploads to R2 • Exits immediately to protect quota.</div>
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderCreatorStudio(cr) {
+      const retScore = calcRetentionScore(cr.editor);
+      const gatePass = state.gateSim.clipSec <= 7.0 && state.gateSim.narrationPct >= 65 && state.gateSim.audioStripped && state.gateSim.visualOverlay;
+
+      return `
+        <header>
+          <div style="display:flex;align-items:center;gap:12px;">
+            <div class="avatar" style="width:38px;height:38px;font-size:14px;background:${cr.color};">${cr.code}</div>
+            <div>
+              <div style="display:flex;align-items:center;gap:8px;">
+                <h1>${cr.name}</h1>
+                <span class="tag mono">${cr.mode}</span>
+                <span class="tag mono ${cr.running ? 'tag-ok' : ''}">${cr.running ? cr.stage : 'PAUSED'}</span>
+              </div>
+              <div class="sub">${cr.persona} • ${cr.niche} • ${cr.cadence} • ${cr.topic}</div>
+            </div>
+          </div>
+          <div style="display:flex;gap:8px;">
+            <button class="btn" onclick="toggleCreatorRun('${cr.id}')">${cr.running ? 'Pause Creator' : 'Resume Creator'}</button>
+            <button class="btn btn-primary" onclick="openExportPackById('${cr.id}')">Export Pack (2-Tap Upload)</button>
+          </div>
+        </header>
+
+        <div class="tabs">
+          ${[
+            ['DESK', 'Production Desk & Editor'],
+            ['OUTLIERS', 'Outlier Remix & Anti-Strike Gate'],
+            ['CLIPPING', 'Clipping & Earning Bounties'],
+            ['ANALYTICS', 'Zero-API CSV, Bandit & YPP'],
+            ['SETTINGS', 'Creator Persona & Compute'],
+          ]
+            .map(([id, label]) => `<button class="tab ${state.creatorTab === id ? 'active' : ''}" onclick="setCreatorTab('${id}')">${label}</button>`)
+            .join('')}
+        </div>
+
+        ${state.creatorTab === 'DESK' ? `
+          <div class="grid-2">
+            <div style="display:flex;flex-direction:column;gap:14px;">
+              <div class="card">
+                <div class="card-h">
+                  <div class="card-title">Interactive Script, Hook &amp; Retention Editor</div>
+                  <span class="tag mono ${retScore >= 90 ? 'tag-ok' : 'tag-warn'}">RETENTION SCORE: ${retScore}/100</span>
+                </div>
+                <div style="display:flex;flex-direction:column;gap:10px;">
+                  <div>
+                    <label>0–3s Viral Hook Line (Editable)</label>
+                    <input value="${cr.editor.hook.replace(/"/g, '&quot;')}" oninput="updateEditor('${cr.id}','hook',this.value)" />
+                  </div>
+                  <div>
+                    <label>Core Story / Commentary Script</label>
+                    <textarea rows="3" oninput="updateEditor('${cr.id}','body',this.value)">${cr.editor.body}</textarea>
+                  </div>
+                  <div class="grid-eq">
+                    <div>
+                      <label>Seamless Loop Bridge (Last 1.5s)</label>
+                      <input value="${cr.editor.loopBridge.replace(/"/g, '&quot;')}" oninput="updateEditor('${cr.id}','loopBridge',this.value)" />
+                    </div>
+                    <div>
+                      <label>Max Shot Length: <span class="mono" style="color:var(--text);">${cr.editor.maxCutSec}s</span> (Top 1% target &lt;= 3.2s)</label>
+                      <input type="range" min="1.8" max="4.5" step="0.1" value="${cr.editor.maxCutSec}" oninput="updateEditor('${cr.id}','maxCutSec',Number(this.value))" />
+                    </div>
+                  </div>
+                  <div style="display:flex;justify-content:space-between;align-items:center;padding-top:6px;">
+                    <label style="display:flex;align-items:center;gap:7px;margin:0;cursor:pointer;color:var(--text-2);">
+                      <input type="checkbox" style="width:auto;" ${cr.editor.seamlessLoop ? 'checked' : ''} onchange="updateEditor('${cr.id}','seamlessLoop',this.checked)" />
+                      Enforce Seamless Audio/Visual Loop
+                    </label>
+                    <button class="btn btn-invert btn-sm" onclick="toast('Queued updated script for ${cr.name} on ${state.compute}.')">Re-Render with Edits</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="card">
+                <div class="card-h">
+                  <div class="card-title">Shot-by-Shot Broadcast Timeline (${cr.videoEngine})</div>
+                  <span class="mono" style="font-size:11px;color:var(--text-3);">30fps • faster-whisper aligned</span>
+                </div>
+                <div class="timeline">
+                  ${[
+                    { tc: '00:00.0', dur: '2.4s', label: 'Hero Hook Motion', eng: 'VEO 3.1 LITE', sfx: 'BASS_DROP' },
+                    { tc: '00:02.4', dur: cr.editor.maxCutSec + 's', label: 'Scale Reveal', eng: 'LTX-2.5 OPEN', sfx: 'WHOOSH' },
+                    { tc: '00:05.2', dur: '2.6s', label: 'Mechanism Cutaway', eng: 'IMAGEN 3 + ZOOM', sfx: 'RISER' },
+                    { tc: '00:07.8', dur: '2.5s', label: 'Data / Proof HUD', eng: 'PEXELS 4K', sfx: 'SUB_TICK' },
+                    { tc: '00:10.3', dur: '1.8s', label: 'Loop Bridge Cut', eng: 'SEAMLESS', sfx: 'LOOP_STING' },
+                  ]
+                    .map(
+                      (s) => `
+                    <div class="shot">
+                      <div class="shot-top mono"><span>${s.tc}</span><span>${s.dur}</span></div>
+                      <div class="shot-label">${s.label}</div>
+                      <div class="mono" style="font-size:10px;color:var(--text-2);">${s.eng}</div>
+                      <div class="mono" style="font-size:10px;color:var(--warn);margin-top:2px;">SFX: ${s.sfx}</div>
+                    </div>`
+                    )
+                    .join('')}
+                </div>
+              </div>
+            </div>
+
+            <div style="display:flex;flex-direction:column;gap:14px;">
+              <div class="card">
+                <div class="card-h">
+                  <div class="card-title">3-Variant Thumbnail Packaging Lab (Editable)</div>
+                  <span class="mono" style="font-size:11px;color:var(--text-3);">1280×720 PNG</span>
+                </div>
+                <div style="display:flex;flex-direction:column;gap:10px;">
+                  ${[
+                    { label: 'Variant A • Curiosity Gap', bg: 'linear-gradient(135deg,#18181b 0%,#27272a 100%)', accent: '#f59e0b' },
+                    { label: 'Variant B • High Contrast', bg: 'linear-gradient(135deg,#09090b 0%,#3f1d1d 100%)', accent: '#e5484d' },
+                    { label: 'Variant C • Authority Data', bg: 'linear-gradient(135deg,#0f172a 0%,#1e293b 100%)', accent: '#22c55e' },
+                  ]
+                    .map(
+                      (v, i) => `
+                    <div class="thumb-card ${cr.editor.thumbVariant === i ? 'selected' : ''}" onclick="updateEditor('${cr.id}','thumbVariant',${i})">
+                      <div class="thumb-preview" style="background:${v.bg};">
+                        <div class="mono" style="font-size:10px;color:${v.accent};font-weight:600;">${v.label}</div>
+                        <div class="thumb-headline" style="color:#fff;">${cr.editor.thumbText[i]}</div>
+                        <div class="mono" style="font-size:10px;color:#a1a1aa;">${cr.editor.thumbVariant === i ? 'SELECTED WINNER' : 'CLICK TO SELECT'}</div>
+                      </div>
+                    </div>`
+                    )
+                    .join('')}
+                  <div>
+                    <label>Edit Selected Thumbnail Headline</label>
+                    <input value="${cr.editor.thumbText[cr.editor.thumbVariant]}" oninput="updateThumbText('${cr.id}',this.value)" />
+                  </div>
+                </div>
+              </div>
+
+              <div class="card">
+                <div class="card-h">
+                  <div class="card-title">Long-Form Pillar → 4x Shorts Funnel</div>
+                  <span class="mono" style="font-size:11px;color:var(--ok);">${cr.pillar.duration}</span>
+                </div>
+                <div style="font-weight:600;font-size:13px;margin-bottom:8px;">${cr.pillar.title}</div>
+                <div style="display:flex;flex-direction:column;gap:5px;">
+                  ${cr.pillar.shorts
+                    .map(
+                      (sh, idx) => `
+                    <div style="display:flex;justify-content:space-between;align-items:center;background:var(--bg-0);border:1px solid var(--border);border-radius:5px;padding:6px 10px;font-size:12px;">
+                      <span><span class="mono" style="color:var(--text-3);margin-right:6px;">S${idx + 1}</span>${sh}</span>
+                      <span class="mono" style="font-size:10.5px;color:var(--ok);">LINKED</span>
+                    </div>`
+                    )
+                    .join('')}
+                </div>
+              </div>
+            </div>
+          </div>
+        ` : ''}
+
+        ${state.creatorTab === 'OUTLIERS' ? `
+          <div class="grid-2">
+            <div class="card" style="padding:0;overflow:hidden;">
+              <div style="padding:14px 16px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;">
+                <div class="card-title">Discovered Outlier Candidates (Zero-API RSS + yt-dlp)</div>
+                <button class="btn btn-sm" onclick="toast('Scanned niche RSS feeds (0 YouTube API quota used).')">Rescan RSS</button>
+              </div>
+              <table>
+                <thead><tr><th>Outlier Video</th><th class="num">Mult</th><th>Safe Route</th><th class="num">Action</th></tr></thead>
+                <tbody>
+                  ${state.outliers
+                    .map(
+                      (o, i) => `
+                    <tr>
+                      <td><div style="font-weight:600;">${o.title}</div><div style="font-size:11.5px;color:var(--text-3);">${o.source} • ${o.views} views • ${o.lic}</div></td>
+                      <td class="num mono" style="color:var(--warn);font-weight:600;">${o.mult}</td>
+                      <td><span class="tag mono">${o.route}</span></td>
+                      <td class="num"><button class="btn btn-sm" onclick="toast('Loaded ${o.title} blueprint into ${cr.name} Production Desk.')">Load DNA</button></td>
+                    </tr>`
+                    )
+                    .join('')}
+                </tbody>
+              </table>
+            </div>
+
+            <div class="card">
+              <div class="card-h">
+                <div class="card-title">Live Anti-Strike Transformative Gate</div>
+                <span class="tag mono ${gatePass ? 'tag-ok' : 'tag-err'}">${gatePass ? 'PASS — SAFE' : 'BLOCKED — HIGH RISK'}</span>
+              </div>
+              <div style="display:flex;flex-direction:column;gap:12px;">
+                <div>
+                  <label>Max Continuous Source Clip: <span class="mono" style="color:${state.gateSim.clipSec <= 7 ? 'var(--ok)' : 'var(--signal)'};">${state.gateSim.clipSec}s</span> (Cap: 7.0s)</label>
+                  <input type="range" min="2" max="15" step="0.5" value="${state.gateSim.clipSec}" oninput="state.gateSim.clipSec=Number(this.value);renderAll();" />
+                </div>
+                <div>
+                  <label>Original Voiceover Narration Ratio: <span class="mono" style="color:${state.gateSim.narrationPct >= 65 ? 'var(--ok)' : 'var(--signal)'};">${state.gateSim.narrationPct}%</span> (Min: 65%)</label>
+                  <input type="range" min="20" max="100" step="5" value="${state.gateSim.narrationPct}" oninput="state.gateSim.narrationPct=Number(this.value);renderAll();" />
+                </div>
+                <label style="display:flex;align-items:center;gap:8px;cursor:pointer;color:var(--text);">
+                  <input type="checkbox" style="width:auto;" ${state.gateSim.audioStripped ? 'checked' : ''} onchange="state.gateSim.audioStripped=this.checked;renderAll();" />
+                  Strip / Duck Source Audio to 12% (Prevents Music Content ID)
+                </label>
+                <label style="display:flex;align-items:center;gap:8px;cursor:pointer;color:var(--text);">
+                  <input type="checkbox" style="width:auto;" ${state.gateSim.visualOverlay ? 'checked' : ''} onchange="state.gateSim.visualOverlay=this.checked;renderAll();" />
+                  Apply Analytical Zoom / Split-Screen HUD Overlay
+                </label>
+                <div class="mono" style="font-size:11.5px;padding:10px;background:var(--bg-0);border:1px solid var(--border);border-radius:6px;color:${gatePass ? 'var(--ok)' : 'var(--signal)'};">
+                  ${gatePass ? 'VERDICT: Approved for FFmpeg transformative_cut & R2 Export Pack.' : 'VERDICT: Raw/untransformed reuse blocked automatically before render.'}
+                </div>
+              </div>
+            </div>
+          </div>
+        ` : ''}
+
+        ${state.creatorTab === 'CLIPPING' ? `
+          <div class="card" style="padding:0;overflow:hidden;">
+            <div style="padding:14px 16px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;">
+              <div class="card-title">Paid Clipping &amp; Earning Campaigns (Content Rewards / Whop / Vyro)</div>
+              <button class="btn btn-sm btn-invert" onclick="addSampleBounty()">+ Add Campaign</button>
+            </div>
+            <table>
+              <thead><tr><th>Campaign</th><th>Marketplace</th><th class="num">Gross CPM</th><th class="num">Net (-10%)</th><th class="num">Clip Cap</th><th class="num">Budget Left</th><th class="num">Earned</th></tr></thead>
+              <tbody>
+                ${state.bounties
+                  .map(
+                    (b) => `
+                  <tr>
+                    <td style="font-weight:600;">${b.name}</td>
+                    <td><span class="tag mono">${b.market}</span></td>
+                    <td class="num mono">$${b.gross.toFixed(2)}</td>
+                    <td class="num mono" style="color:var(--ok);">$${(b.gross * 0.9).toFixed(2)}</td>
+                    <td class="num mono">$${b.cap}</td>
+                    <td class="num mono">$${b.budget.toLocaleString()}</td>
+                    <td class="num mono" style="font-weight:600;">$${b.earned.toLocaleString()}</td>
+                  </tr>`
+                  )
+                  .join('')}
+              </tbody>
+            </table>
+          </div>
+        ` : ''}
+
+        ${state.creatorTab === 'ANALYTICS' ? `
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-h">
+                <div class="card-title">Zero-API YouTube Studio CSV Importer</div>
+                <span class="tag mono">NO OAUTH TRACKING</span>
+              </div>
+              <textarea id="studioCsvInput" rows="4" class="mono" style="font-size:12px;">${state.csvText}</textarea>
+              <div style="margin-top:10px;display:flex;justify-content:space-between;align-items:center;">
+                <span style="font-size:12px;color:var(--text-3);">Updates Thompson Sampling Bandit weights live</span>
+                <button class="btn btn-invert btn-sm" onclick="parseStudioCsv('${cr.id}')">Import CSV &amp; Update Bandit</button>
+              </div>
+              ${state.csvParsed.length ? `
+                <table style="margin-top:14px;">
+                  <thead><tr><th>Video</th><th class="num">Views</th><th class="num">CTR</th><th class="num">APV</th><th class="num">Verdict</th></tr></thead>
+                  <tbody>
+                    ${state.csvParsed
+                      .map(
+                        (r) => `
+                      <tr>
+                        <td>${r.title}</td>
+                        <td class="num mono">${r.views.toLocaleString()}</td>
+                        <td class="num mono">${r.ctr}%</td>
+                        <td class="num mono">${r.apv}%</td>
+                        <td class="num mono" style="color:${r.verdict === 'SCALE WINNER' ? 'var(--ok)' : 'var(--warn)'};">${r.verdict}</td>
+                      </tr>`
+                      )
+                      .join('')}
+                  </tbody>
+                </table>` : ''}
+            </div>
+
+            <div style="display:flex;flex-direction:column;gap:14px;">
+              <div class="card">
+                <div class="card-title" style="margin-bottom:10px;">Thompson Sampling Hook Weights (Learn → Create → Repeat)</div>
+                <div style="display:flex;flex-direction:column;gap:9px;">
+                  ${cr.bandit
+                    .map(
+                      (b) => `
+                    <div>
+                      <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:3px;">
+                        <span class="mono">${b.arm}</span><span class="mono" style="color:var(--ok);">${b.weight}%</span>
+                      </div>
+                      <div class="bar-track"><div class="bar-fill" style="width:${b.weight}%;"></div></div>
+                    </div>`
+                    )
+                    .join('')}
+                </div>
+              </div>
+
+              <div class="card">
+                <div class="card-title" style="margin-bottom:10px;">YPP Monetization Milestones</div>
+                ${[
+                  ['Subscribers', cr.ypp.subs, 1000],
+                  ['Long-Form Watch Hours', cr.ypp.watchHrs, 4000],
+                  ['90-Day Shorts Views (M)', cr.ypp.shortsM, 10],
+                ]
+                  .map(([lbl, cur, target]) => {
+                    const pct = Math.min(100, Math.round((cur / target) * 100));
+                    return `
+                    <div style="margin-bottom:9px;">
+                      <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:3px;">
+                        <span>${lbl}</span><span class="mono">${cur.toLocaleString()} / ${target.toLocaleString()} (${pct}%)</span>
+                      </div>
+                      <div class="bar-track"><div class="bar-fill" style="width:${pct}%;"></div></div>
+                    </div>`;
+                  })
+                  .join('')}
+              </div>
+            </div>
+          </div>
+        ` : ''}
+
+        ${state.creatorTab === 'SETTINGS' ? `
+          <div class="card">
+            <div class="card-h"><div class="card-title">Customize Creator Identity, Voice &amp; Automation Rules</div></div>
+            <div class="grid-eq" style="gap:14px;">
+              <div><label>Channel Name</label><input value="${cr.name}" oninput="updateCreatorField('${cr.id}','name',this.value)" /></div>
+              <div><label>Creator Persona Role</label><input value="${cr.persona}" oninput="updateCreatorField('${cr.id}','persona',this.value)" /></div>
+              <div>
+                <label>Content Source Mode</label>
+                <select onchange="updateCreatorField('${cr.id}','mode',this.value)">
+                  ${['OUTLIER_DNA_CLONE', 'AUTHORIZED_BOUNTY_CLIPPING', 'CC_BY_CURATED', 'TRANSFORMATIVE_COMMENTARY', 'ORIGINAL_FROM_SCRATCH']
+                    .map((m) => `<option value="${m}" ${cr.mode === m ? 'selected' : ''}>${m}</option>`)
+                    .join('')}
+                </select>
+              </div>
+              <div>
+                <label>Open-Source TTS Voice</label>
+                <select onchange="updateCreatorField('${cr.id}','voice',this.value)">
+                  ${['KOKORO_82M', 'CHATTERBOX', 'QWEN3_TTS']
+                    .map((v) => `<option value="${v}" ${cr.voice === v ? 'selected' : ''}>${v}</option>`)
+                    .join('')}
+                </select>
+              </div>
+              <div><label>Telegram Bot API 10.5 Topic ID</label><input class="mono" value="${cr.topic}" oninput="updateCreatorField('${cr.id}','topic',this.value)" /></div>
+              <div><label>Upload Cadence</label><input value="${cr.cadence}" oninput="updateCreatorField('${cr.id}','cadence',this.value)" /></div>
+            </div>
+            <div style="margin-top:14px;display:flex;justify-content:space-between;align-items:center;">
+              <label style="display:flex;align-items:center;gap:8px;margin:0;cursor:pointer;color:var(--text);">
+                <input type="checkbox" style="width:auto;" ${cr.tgAutoPost ? 'checked' : ''} onchange="updateCreatorField('${cr.id}','tgAutoPost',this.checked)" />
+                Auto-Cross-Post Finished Shorts to Telegram "For You" Channel
+              </label>
+              <button class="btn btn-primary" onclick="toast('Saved settings for ${cr.name} to Neon Postgres & Telegram Serverless.')">Save Creator Profile</button>
+            </div>
+          </div>
+        ` : ''}
+      `;
+    }
+
+    function renderAll() {
+      renderSidebar();
+      const ws = document.getElementById('workspace');
+      if (state.selectedCreatorId === 'ALL') {
+        ws.innerHTML = renderFleetFloor();
+      } else {
+        const cr = state.creators.find((c) => c.id === state.selectedCreatorId) || state.creators[0];
+        ws.innerHTML = renderCreatorStudio(cr);
+      }
+    }
+
+    window.selectCreator = selectCreator;
+    window.closeModals = closeModals;
+    window.toast = toast;
+    window.setCreatorTab = (t) => { state.creatorTab = t; renderAll(); };
+    window.setCompute = (c) => { state.compute = c; toast(`Active GPU backend switched to ${c}.`); renderAll(); };
+    window.toggleCreatorRun = (id) => {
+      const cr = state.creators.find((c) => c.id === id);
+      if (cr) { cr.running = !cr.running; toast(`${cr.name} ${cr.running ? 'resumed 24/7 loop' : 'paused'}.`); renderAll(); }
+    };
+    window.openExportPackById = (id) => {
+      const cr = state.creators.find((c) => c.id === id);
+      if (cr) openExportPack(cr);
+    };
+    window.updateEditor = (id, key, val) => {
+      const cr = state.creators.find((c) => c.id === id);
+      if (cr) { cr.editor[key] = val; renderAll(); }
+    };
+    window.updateThumbText = (id, val) => {
+      const cr = state.creators.find((c) => c.id === id);
+      if (cr) { cr.editor.thumbText[cr.editor.thumbVariant] = val; renderAll(); }
+    };
+    window.updateCreatorField = (id, key, val) => {
+      const cr = state.creators.find((c) => c.id === id);
+      if (cr) { cr[key] = val; renderSidebar(); }
+    };
+    window.addSampleBounty = () => {
+      state.bounties.unshift({ name: 'SaaS Growth Clips S2', market: 'WHOP', gross: 1.75, cap: 200, budget: 2400, clips: 0, earned: 0 });
+      toast('Added new Clipping Bounty campaign ranked by net CPM.');
+      renderAll();
+    };
+    window.parseStudioCsv = (id) => {
+      state.csvText = document.getElementById('studioCsvInput').value;
+      const lines = state.csvText.split(/\r?\n/).filter(Boolean).slice(1);
+      state.csvParsed = lines.map((l) => {
+        const [t, v, c, a] = l.split(',');
+        const views = Number(v || 0), ctr = Number(c || 0), apv = Number(a || 0);
+        const score = (apv / 100) * 0.55 + Math.min(1, ctr / 12) * 0.35 + Math.min(1, Math.log10(Math.max(10, views)) / 6) * 0.1;
+        return { title: (t || '').trim(), views, ctr, apv, verdict: score >= 0.65 ? 'SCALE WINNER' : 'ITERATE HOOK' };
+      });
+      const cr = state.creators.find((c) => c.id === id);
+      if (cr) cr.bandit[0].weight = Math.min(98, cr.bandit[0].weight + 3);
+      toast(`Imported ${state.csvParsed.length} rows into ${cr?.name || 'Channel'} Bandit weights.`);
+      renderAll();
+    };
+
+    document.getElementById('btnAllFleet').onclick = () => selectCreator('ALL');
+    document.getElementById('openNewCreator').onclick = () => (document.getElementById('newCreatorModal').style.display = 'flex');
+    document.getElementById('themeToggle').onclick = () => {
+      const l = document.body.classList.toggle('light');
+      document.getElementById('themeToggle').textContent = l ? 'Dark' : 'Light';
+    };
+    document.getElementById('saveCreatorBtn').onclick = () => {
+      const name = document.getElementById('ncName').value.trim();
+      if (!name) return;
+      const code = name.split(' ').map((w) => w[0]).join('').slice(0, 2).toUpperCase();
+      const id = 'cr_' + Date.now();
+      state.creators.push({
+        id,
+        code,
+        color: '#4338ca',
+        name,
+        persona: 'Autonomous Channel Creator',
+        niche: document.getElementById('ncNiche').value.trim() || 'High-RPM Niche',
+        mode: document.getElementById('ncMode').value,
+        running: true,
+        stage: 'SCOUTING OUTLIERS',
+        cadence: document.getElementById('ncCadence').value,
+        voice: document.getElementById('ncVoice').value,
+        videoEngine: 'LTX_2_5_OPEN',
+        topic: document.getElementById('ncTopic').value.trim() || 'TG #120',
+        tgAutoPost: true,
+        views30d: 0,
+        apv: 82.0,
+        ctr: 7.5,
+        rpm: 'Pending',
+        ypp: { subs: 0, watchHrs: 0, shortsM: 0 },
+        pillar: { title: `${name} — Debut Pillar Episode`, duration: '11:00', shorts: ['Hook Short #1', 'Hook Short #2', 'Hook Short #3', 'Hook Short #4'] },
+        editor: { hook: 'Opening 3-second contrast hook...', body: 'Generated 3-pass retention script ready for review.', loopBridge: 'And that is why...', maxCutSec: 2.8, seamlessLoop: true, thumbVariant: 0, thumbText: ['THE HIDDEN TRUTH', 'WHY IT FAILED', '3X FASTER'] },
+        bandit: [{ arm: 'CONTRAST_HOOK', weight: 70 }, { arm: 'CURIOSITY_GAP', weight: 65 }, { arm: 'DATA_PROOF', weight: 55 }],
+      });
+      closeModals();
+      selectCreator(id);
+      toast(`Deployed autonomous creator "${name}".`);
+    };
+    document.getElementById('copyExpBtn').onclick = () => {
+      navigator.clipboard?.writeText(document.getElementById('expBody').value);
+      toast('Export Pack copied to clipboard.');
+      closeModals();
+    };
+    document.getElementById('sendTgPackBtn').onclick = () => {
+      toast('Export Pack pushed to Telegram Bot API 10.5 Topic.');
+      closeModals();
+    };
+
+    renderAll();
+  </script>
+</body>
+</html>

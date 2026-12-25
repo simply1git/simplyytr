@@ -1,0 +1,576 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+
+const PYTHON_BIN = process.env.PYTHON_BIN || (process.platform === 'win32' ? 'python' : 'python3');
+
+import {
+  encryptSecret,
+  decryptSecret,
+  hashPassword,
+  verifyPassword,
+  createSignedSessionToken,
+  verifySignedSessionToken,
+  verifyAuth,
+  claimNextRenderJobPg,
+  scanAndSanitizeScript,
+  auditContentPackage,
+  AutonomousChannelRegistry,
+  buildHubAndSpokePlan,
+  detectOutlierTopics,
+  generateThreePassLongFormScript,
+  buildCopyToYouTubeExportPack,
+  generatePackagingSuite,
+  scoreThumbnailLegibility,
+  generateAllThumbnailPngs,
+  calculateClipNetPayout,
+  rankClippingCampaigns,
+  validateClipAgainstBrief,
+  summarizeClippingLedger,
+  buildPublicMediaUrl,
+  QuotaLedger,
+  buildVideoInsertMetadata,
+  uploadVideoResumable,
+  fetchVideoAnalyticsReport,
+  createDefaultBanditArms,
+  selectThompsonStrategy,
+  updateBanditArm,
+  evaluateMonetizationStatus,
+  verifyTelegramMiniAppInitData,
+  AsyncJobQueue,
+} from '../packages/core/src/index.mjs';
+
+test('1. AES-256-GCM token encryption & scrypt password hashing', () => {
+  const key = crypto.randomBytes(32).toString('hex');
+  const cipher = encryptSecret('ya29.refresh_secret_token', key);
+  assert.ok(cipher.startsWith('v1:'));
+  assert.equal(decryptSecret(cipher, key), 'ya29.refresh_secret_token');
+
+  const pwHash = hashPassword('SuperStrongOperatorPass!2026');
+  assert.equal(verifyPassword('SuperStrongOperatorPass!2026', pwHash), true);
+  assert.equal(verifyPassword('WrongPass', pwHash), false);
+});
+
+test('2. Real signed dashboard session auth + fail-closed worker auth + CSRF', () => {
+  const sessionSecret = 'session-secret-test-key-32-chars!!';
+  const pipelineSecret = 'pipeline-secret-test-key-32-chars!';
+  const token = createSignedSessionToken({ userId: 'u1', email: 'op@test.com', role: 'ADMIN' }, sessionSecret);
+  assert.equal(verifySignedSessionToken(token, sessionSecret).valid, true);
+
+  const anonReq = new Request('https://studio.test/api/pipeline/pillar', { method: 'POST' });
+  assert.equal(verifyAuth(anonReq, { pipelineSecret, sessionSecret }).authenticated, false);
+
+  const dashReq = new Request('https://studio.test/api/pipeline/pillar', {
+    method: 'POST',
+    headers: {
+      cookie: `simplyytr_session=${token}`,
+      host: 'studio.test',
+      origin: 'https://studio.test',
+      'sec-fetch-site': 'same-origin',
+    },
+  });
+  assert.equal(verifyAuth(dashReq, { pipelineSecret, sessionSecret }).authenticated, true);
+
+  const csrfReq = new Request('https://studio.test/api/pipeline/pillar', {
+    method: 'POST',
+    headers: {
+      cookie: `simplyytr_session=${token}`,
+      host: 'studio.test',
+      origin: 'https://evil.example',
+      'sec-fetch-site': 'cross-site',
+    },
+  });
+  assert.equal(verifyAuth(csrfReq, { pipelineSecret, sessionSecret }).authenticated, false);
+});
+
+test('3. Compliance gate fixes v2 $1 bug, blocks reused/evasion content, flags synthetic media', () => {
+  const sanitized = scanAndSanitizeScript('This strategy destroyed the old benchmark and killed it.');
+  assert.equal(sanitized.cleanText.includes('$1'), false);
+  assert.ok(sanitized.cleanText.includes('transformed'));
+
+  const badAudit = auditContentPackage({
+    script: 'Copied straight from a podcast without any original commentary or value added whatsoever.',
+    sourceType: 'THIRD_PARTY_CLIP',
+    hasOriginalCommentary: false,
+    renderFlags: { colorScramble: true },
+    usesAiVoice: true,
+  });
+  assert.equal(badAudit.passed, false);
+  assert.equal(badAudit.containsSyntheticMedia, true);
+});
+
+test('4. Autonomous Internal Channel Registry + Copy-to-YouTube Export Pack', () => {
+  const reg = new AutonomousChannelRegistry();
+  const ch = reg.spawnAutonomousChannel({ nicheKey: 'hardware-robotics', customName: 'RoboForge Lab' });
+  assert.equal(ch.mode, 'AUTONOMOUS_INTERNAL');
+  assert.equal(ch.handle, '@roboforgelab');
+
+  const plan = buildHubAndSpokePlan({
+    channelId: ch.id,
+    topic: 'Autonomous Quadruped Gait Control in 2026',
+    niche: ch.niche,
+    targetDurationMinutes: 14,
+    shortCount: 4,
+  });
+  const packSuite = generatePackagingSuite({ topic: plan.longFormPillar.topic, title: plan.longFormPillar.title });
+  const exportPack = buildCopyToYouTubeExportPack({
+    channel: ch,
+    pillar: plan.longFormPillar,
+    shortClips: plan.shortFunnelClips,
+    thumbnails: packSuite.thumbnails,
+  });
+
+  assert.equal(exportPack.channelSetupCopy.channelName, 'RoboForge Lab');
+  assert.equal(exportPack.longFormUploadPack.thumbnailTestAndCompareVariants.length, 3);
+  assert.equal(exportPack.shortFunnelUploadPacks.length, 4);
+});
+
+test('5. Gemini 2.5 Outlier Scout & 3-Pass Retention Scriptwriter', async () => {
+  const ranked = detectOutlierTopics([
+    { title: 'Normal Video', views: 2000, channelMedianViews: 2000, ageHours: 48 },
+    { title: 'Breakout AI Agent System', views: 45000, channelMedianViews: 3000, ageHours: 12 },
+  ]);
+  assert.equal(ranked[0].isBreakout, true);
+  assert.equal(ranked[0].outlierMultiplier, 15);
+
+  const draft = await generateThreePassLongFormScript({
+    topic: 'Breakout AI Agent System',
+    niche: 'ai-engineering',
+    targetMinutes: 12,
+    apiKey: '',
+  });
+  assert.equal(draft.retentionChecklist.midRollEligible, true);
+});
+
+test('6. 3-Variant Thumbnail Packaging Lab + Real 1280x720 PNG Generation', async () => {
+  assert.equal(scoreThumbnailLegibility('94% FAIL').passed, true);
+  assert.equal(scoreThumbnailLegibility('Too many words for a tiny mobile screen thumbnail').passed, false);
+
+  const suite = generatePackagingSuite({ topic: 'Edge Robotics', title: 'Why 94% of Edge Robots Fail in Production' });
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'simplyytr_thumbs_'));
+  try {
+    const rendered = await generateAllThumbnailPngs({
+      thumbnails: suite.thumbnails,
+      outDir: tmpDir,
+      palette: { bg: '#0B0F19', accent: '#38BDF8' },
+      apiKey: '', // Exercises deterministic high-contrast 1280x720 PNG studio card
+    });
+    assert.equal(rendered.length, 3);
+    for (const r of rendered) {
+      assert.ok(fs.existsSync(r.filePath));
+      assert.ok(fs.statSync(r.filePath).size > 2000);
+    }
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('7. Clipping & Earning Bounty Engine (Content Rewards / Whop / Vyro / X)', () => {
+  const ranked = rankClippingCampaigns([
+    { id: 'c1', cpmUsd: 1.0, platformFeePct: 10, maxPayoutPerClipUsd: 100, remainingBudgetUsd: 500, allowedPlatforms: ['TIKTOK'] },
+    { id: 'c2', cpmUsd: 2.0, platformFeePct: 10, maxPayoutPerClipUsd: 200, remainingBudgetUsd: 4000, allowedPlatforms: ['YOUTUBE_SHORTS'] },
+  ]);
+  assert.equal(ranked[0].id, 'c2');
+  assert.equal(ranked[0].netCpmUsd, 1.8);
+
+  const payout = calculateClipNetPayout({
+    verifiedViews: 100000,
+    cpmUsd: 1.5,
+    platformFeePct: 10,
+    minViewsThreshold: 2000,
+    maxPayoutPerClipUsd: 200,
+    remainingBudgetUsd: 4000,
+  });
+  assert.equal(payout.netTakeHomeUsd, 135);
+
+  const briefCheck = validateClipAgainstBrief({
+    campaign: { minDurationSec: 15, maxDurationSec: 60, allowedPlatforms: ['YOUTUBE_SHORTS'], requiredHashtags: ['#techpod'], requiredMention: '@founder' },
+    clip: { startSec: 120, endSec: 162, platform: 'YOUTUBE_SHORTS', captionText: 'Insight from @founder #techpod #shorts' },
+  });
+  assert.equal(briefCheck.passed, true);
+
+  const ledger = summarizeClippingLedger([
+    { verifiedViews: 100000, estimatedNetUsd: 135, payoutStatus: 'PAID' },
+    { verifiedViews: 50000, estimatedNetUsd: 0, payoutStatus: 'REJECTED' },
+  ]);
+  assert.equal(ledger.realizedEffectiveCpmUsd, 0.9);
+});
+
+test('8. Streaming Resumable Uploader + 100/day QuotaLedger + R2 URL Builder', async () => {
+  const tmpFile = path.join(os.tmpdir(), `simplyytr_test_${Date.now()}.mp4`);
+  fs.writeFileSync(tmpFile, Buffer.alloc(1024 * 64, 0x41));
+  const ledger = new QuotaLedger(2);
+  const metadata = buildVideoInsertMetadata({
+    title: 'Original Deep Dive',
+    description: 'Chapters included',
+    containsSyntheticMedia: true,
+    scheduledPublishAt: '2026-12-10T12:00:00Z',
+  });
+  const mockFetch = async (_url, init) =>
+    init.method === 'POST'
+      ? new Response('', { status: 200, headers: { location: 'https://upload.mock/session/1' } })
+      : new Response(JSON.stringify({ id: 'yt_vid_123' }), { status: 200 });
+
+  try {
+    const uploaded = await uploadVideoResumable({ filePath: tmpFile, accessToken: 'tok', metadata, quotaLedger: ledger, fetchImpl: mockFetch });
+    assert.equal(uploaded.youtubeVideoId, 'yt_vid_123');
+    assert.equal(ledger.getRemainingUploads(), 1);
+  } finally {
+    fs.unlinkSync(tmpFile);
+  }
+  assert.equal(buildPublicMediaUrl('clips/a.mp4', {}), '/api/media/clips%2Fa.mp4');
+});
+
+test('9. Real YouTube Analytics v2 + Thompson Sampling Bandit + YPP Tracker', async () => {
+  const mockFetch = async () =>
+    new Response(
+      JSON.stringify({
+        columnHeaders: [
+          { name: 'video' }, { name: 'views' }, { name: 'engagedViews' },
+          { name: 'estimatedMinutesWatched' }, { name: 'averageViewDuration' },
+          { name: 'averageViewPercentage' }, { name: 'subscribersGained' },
+        ],
+        rows: [['vid_abc', 15000, 14200, 92000, 368, 54.2, 210]],
+      }),
+      { status: 200 }
+    );
+  const report = await fetchVideoAnalyticsReport({ accessToken: 'tok', fetchImpl: mockFetch });
+  let arms = createDefaultBanditArms('ch_1');
+  arms[0] = updateBanditArm(arms[0], { ...report[0], format: 'LONG_FORM' });
+  assert.ok(selectThompsonStrategy(arms).selectedStrategy);
+
+  const ypp = evaluateMonetizationStatus({ subscribers: 1250, watchHours365d: 4320, monthlyLongFormViews: 80000, estimatedRpmUsd: 14.0 });
+  assert.equal(ypp.yppEligible, true);
+  assert.equal(ypp.revenueForecast.projectedAdSenseMonthlyUsd, 1120);
+});
+
+test('10. Telegram Mini App initData HMAC-SHA256 verification', () => {
+  const botToken = '123456:ABC-DEF1234ghIkl-zyx57W2v1u123ew11';
+  const authDate = Math.floor(Date.now() / 1000);
+  const params = new URLSearchParams({
+    auth_date: String(authDate),
+    query_id: 'AAHdF6IQ',
+    user: JSON.stringify({ id: 987654321, first_name: 'Samartha' }),
+  });
+  const checkStr = [...params.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => `${k}=${v}`).join('\n');
+  const secretKey = crypto.createHmac('sha256', 'WebAppData').update(botToken).digest();
+  params.set('hash', crypto.createHmac('sha256', secretKey).update(checkStr).digest('hex'));
+  assert.equal(verifyTelegramMiniAppInitData(params.toString(), botToken).valid, true);
+  assert.equal(verifyTelegramMiniAppInitData(params.toString().replace('Samartha', 'Evil'), botToken).valid, false);
+});
+
+test('11. PostgreSQL Atomic FOR UPDATE SKIP LOCKED Job Claim', async () => {
+  let sawSkipLocked = false;
+  const mockPrisma = {
+    $transaction: async (fn) =>
+      fn({
+        $queryRawUnsafe: async (sql) => {
+          sawSkipLocked = sql.includes('FOR UPDATE SKIP LOCKED');
+          return [{ id: 'job_pg_1' }];
+        },
+        renderJob: {
+          update: async ({ where, data }) => ({ id: where.id, ...data }),
+        },
+      }),
+  };
+  const claimed = await claimNextRenderJobPg(mockPrisma, 'worker-42');
+  assert.equal(sawSkipLocked, true);
+  assert.equal(claimed.id, 'job_pg_1');
+  assert.equal(claimed.status, 'LOCKED');
+});
+
+test('12. TTS Narration + 30fps Word Aligner -> remotion_props.json + Licensed B-Roll Fetcher', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'simplyytr_align_'));
+  const alignScript = path.resolve(process.cwd(), 'apps/worker/src/media/audio_aligner.py');
+  const brollScript = path.resolve(process.cwd(), 'apps/worker/src/media/broll_fetcher.py');
+  try {
+    const out = JSON.parse(
+      execFileSync(PYTHON_BIN, [
+        alignScript,
+        '--script',
+        'Most engineers miss step three when scaling autonomous video systems.',
+        '--job-id',
+        'align1',
+        '--out-dir',
+        tmpDir,
+        '--offline',
+      ]).toString('utf8')
+    );
+    assert.equal(out.status, 'aligned');
+    assert.equal(out.wordCount, 10);
+    const props = JSON.parse(fs.readFileSync(out.propsPath, 'utf8'));
+    assert.equal(props.words.length, 10);
+    assert.ok(fs.existsSync(props.audioPath));
+
+    const broll = JSON.parse(
+      execFileSync(PYTHON_BIN, [brollScript, '--query', 'robotics lab', '--orientation', 'landscape']).toString('utf8')
+    );
+    assert.equal(broll.status, 'ok');
+    assert.ok(broll.clips[0].license.includes('ROYALTY_FREE'));
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('13. Async Job Queue + Real FFmpeg 16:9 -> 9:16 Clipping Bounty Vertical Cut', () => {
+  const q = new AsyncJobQueue();
+  const job = q.enqueue({ channelId: 'ch_1', jobType: 'RENDER_CLIP_BOUNTY', targetId: 'sub_1' });
+  assert.equal(q.claimNext('w1').id, job.id);
+  q.complete(job.id, { ok: true });
+
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'simplyytr_clip_'));
+  const scriptPath = path.resolve(process.cwd(), 'apps/worker/src/media/render_engine.py');
+  try {
+    const srcOut = JSON.parse(
+      execFileSync(PYTHON_BIN, [scriptPath, '--mode', 'long_form', '--job-id', 'src1', '--title', 'Source', '--out-dir', tmpDir, '--duration', '4']).toString('utf8')
+    );
+    const clipOut = JSON.parse(
+      execFileSync(PYTHON_BIN, [scriptPath, '--mode', 'clip_bounty', '--job-id', 'bounty1', '--source-video', srcOut.outputPath, '--start-sec', '1', '--end-sec', '3', '--out-dir', tmpDir]).toString('utf8')
+    );
+    assert.equal(clipOut.status, 'rendered');
+    assert.ok(fs.statSync(clipOut.outputPath).size > 1000);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('14. Top 1% Viral Retention Director + Veo 3 Hero Shot Client + Micro-SFX Synthesis', async () => {
+  const { buildTop1ViralStoryboard } = await import('../packages/core/src/top1ViralDirector.mjs');
+  const sb = buildTop1ViralStoryboard({
+    topic: 'The Hidden Gold Vault Under Manhattan',
+    hookLine: '80 feet beneath Manhattan sits the most guarded room on Earth.',
+    loopBridgeLine: 'And that is why...',
+    aspectRatio: '9:16',
+    maxShotSec: 3.2,
+  });
+  assert.ok(sb.avgShotSec <= 3.2);
+  assert.ok(sb.heroMotionShots >= 2);
+  assert.equal(sb.hasSeamlessLoop, true);
+  assert.equal(sb.retentionScore, 100);
+  assert.ok(sb.shots.some((s) => s.visualEngine === 'VEO_3_MOTION_VIDEO'));
+
+  const veoScript = path.resolve(process.cwd(), 'apps/worker/src/media/veo_video_generator.py');
+  const veoOut = JSON.parse(
+    execFileSync(PYTHON_BIN, [veoScript, '--prompt', '90-ton steel vault door opening', '--aspect-ratio', '9:16', '--out', '/tmp/v.mp4', '--dry-run']).toString('utf8')
+  );
+  assert.equal(veoOut.status, 'dry_run');
+
+  const tmpSfx = fs.mkdtempSync(path.join(os.tmpdir(), 'simplyytr_sfx_'));
+  const sfxScript = path.resolve(process.cwd(), 'apps/worker/src/media/sfx_and_loop_master.py');
+  try {
+    const sfxOut = JSON.parse(execFileSync(PYTHON_BIN, [sfxScript, '--out-dir', tmpSfx]).toString('utf8'));
+    assert.equal(sfxOut.status, 'ok');
+    assert.ok(fs.existsSync(sfxOut.stems.BASS_DROP));
+    assert.ok(fs.existsSync(sfxOut.stems.WHOOSH));
+  } finally {
+    fs.rmSync(tmpSfx, { recursive: true, force: true });
+  }
+});
+
+test('15. Outlier Discovery, Viral DNA Clone, Anti-Strike Transformative Gate & FFmpeg Remix Cut', async () => {
+  const {
+    CHANNEL_SOURCE_MODES,
+    scoreOutlierCandidates,
+    extractViralDnaBlueprint,
+    validateTransformativeRemix,
+    buildTransformativeRemixPlan,
+  } = await import('../packages/core/src/outlierRemixEngine.mjs');
+
+  const ranked = scoreOutlierCandidates([
+    { videoId: 'vid_low', title: 'Normal video', views: 12000, channelAvgViews: 10000, ageHours: 48 },
+    {
+      videoId: 'vid_cc',
+      title: 'Why 99% of Submarines Never Reach This Depth',
+      channelTitle: 'Deep Ocean Archive',
+      views: 650000,
+      channelAvgViews: 40000,
+      ageHours: 36,
+      license: 'CREATIVE_COMMONS',
+    },
+    {
+      videoId: 'vid_std',
+      title: '7 Seconds Inside a Nuclear Core',
+      channelTitle: 'Tech Explained',
+      views: 920000,
+      channelAvgViews: 80000,
+      ageHours: 24,
+      license: 'STANDARD_YOUTUBE',
+    },
+  ]);
+  assert.equal(ranked.length, 2);
+  assert.equal(ranked[0].videoId, 'vid_cc');
+  assert.equal(ranked[0].recommendedMode, CHANNEL_SOURCE_MODES.CC_BY_CURATED);
+  assert.equal(ranked[1].recommendedMode, CHANNEL_SOURCE_MODES.OUTLIER_DNA_CLONE);
+
+  // Viral DNA Clone (0% reused footage, 100% copyright-safe)
+  const dna = extractViralDnaBlueprint(ranked[1], [
+    { startSec: 0, endSec: 2.5, text: 'This blue glow means radiation is moving faster than light in water.' },
+    { startSec: 2.5, endSec: 5.5, text: 'Engineers call it Cherenkov radiation.' },
+  ]);
+  assert.equal(dna.reusedSourceFootageSec, 0);
+  assert.equal(dna.channelMode, CHANNEL_SOURCE_MODES.OUTLIER_DNA_CLONE);
+
+  // Raw re-upload must be hard-rejected
+  const badPlan = validateTransformativeRemix({
+    channelMode: CHANNEL_SOURCE_MODES.TRANSFORMATIVE_COMMENTARY,
+    rawReupload: true,
+    sourceCuts: [{ startSec: 0, endSec: 30 }],
+    originalNarrationRatio: 0.1,
+    sourceAudioDuckedOrStripped: false,
+    visualTransform: 'NONE',
+  });
+  assert.equal(badPlan.approved, false);
+  assert.equal(badPlan.riskLevel, 'HIGH_REJECT');
+  assert.ok(badPlan.errors.some((e) => e.includes('REJECT_RAW_REUPLOAD')));
+
+  // Compliant CC-BY Curated plan passes with auto-generated attribution
+  const ccPlan = buildTransformativeRemixPlan({
+    channelMode: CHANNEL_SOURCE_MODES.CC_BY_CURATED,
+    outlierVideo: ranked[0],
+    sourceCuts: [{ startSec: 0, endSec: 4, commentaryOverlay: 'Hull pressure breakdown' }],
+    originalNarrationRatio: 0.72,
+  });
+  assert.equal(ccPlan.compliance.approved, true);
+  assert.ok(ccPlan.attributionText.includes('CC BY 4.0'));
+
+  // Compliant Transformative Commentary plan passes (<= 7s clips, >= 65% narration, stripped audio)
+  const commentaryPlan = buildTransformativeRemixPlan({
+    channelMode: CHANNEL_SOURCE_MODES.TRANSFORMATIVE_COMMENTARY,
+    outlierVideo: ranked[1],
+    sourceCuts: [{ startSec: 1, endSec: 6, commentaryOverlay: 'Physics breakdown' }],
+    originalNarrationRatio: 0.78,
+    visualTransform: 'DYNAMIC_ZOOM_CALLOUT',
+  });
+  assert.equal(commentaryPlan.compliance.approved, true);
+
+  // Real Python Outlier Ingestor (discover dry-run + real FFmpeg transformative_cut)
+  const ingestScript = path.resolve(process.cwd(), 'apps/worker/src/media/outlier_ingestor.py');
+  const disc = JSON.parse(
+    execFileSync(PYTHON_BIN, [ingestScript, '--mode', 'discover', '--query', 'deep ocean', '--license', 'creativeCommon', '--dry-run']).toString('utf8')
+  );
+  assert.equal(disc.status, 'dry_run');
+  assert.equal(disc.items[0].license, 'CREATIVE_COMMONS');
+
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'simplyytr_remix_'));
+  const renderScript = path.resolve(process.cwd(), 'apps/worker/src/media/render_engine.py');
+  try {
+    const srcOut = JSON.parse(
+      execFileSync(PYTHON_BIN, [renderScript, '--mode', 'long_form', '--job-id', 'remix_src', '--title', 'Source', '--out-dir', tmpDir, '--duration', '5']).toString('utf8')
+    );
+    const cutPath = path.join(tmpDir, 'transformed_cut.mp4');
+    const cutOut = JSON.parse(
+      execFileSync(PYTHON_BIN, [
+        ingestScript,
+        '--mode',
+        'transformative_cut',
+        '--source-video',
+        srcOut.outputPath,
+        '--start-sec',
+        '0.5',
+        '--end-sec',
+        '4.0',
+        '--out',
+        cutPath,
+        '--aspect',
+        '9:16',
+      ]).toString('utf8')
+    );
+    assert.equal(cutOut.status, 'cut_transformed');
+    assert.equal(cutOut.sourceAudioMode, 'STRIPPED');
+    assert.ok(fs.statSync(cutPath).size > 1000);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('16. Zero-YouTube-API RSS & Studio CSV Bandit + Telegram Serverless + Modal/Kaggle Workers', async () => {
+  const { parseYouTubeRssFeed, parseYouTubeStudioCsv } = await import('../packages/core/src/zeroApiAnalytics.mjs');
+  const { buildChannelTopicSettings, buildRenderDispatchPayload } = await import('../tgcloud/bot.js');
+
+  const sampleXml = `<feed><entry><yt:videoId>abc123XYZ</yt:videoId><yt:channelId>UC_TEST</yt:channelId><title>Inside the 90-Ton Vault</title><published>2026-12-09T10:00:00Z</published><media:group><media:community><media:statistics views="482000"/></media:community></media:group></entry></feed>`;
+  const feed = parseYouTubeRssFeed(sampleXml);
+  assert.equal(feed.length, 1);
+  assert.equal(feed[0].videoId, 'abc123XYZ');
+  assert.equal(feed[0].views, 482000);
+
+  const sampleCsv = [
+    'Video title,Views,Impressions click-through rate (%),Average percentage viewed (%),Hook strategy',
+    'Total,540000,7.8,74.2,',
+    'Hidden Gold Vault Under Manhattan,410000,9.4,86.5,CONTRAST_HOOK',
+    'Mariana Trench 1ms Implosion,130000,6.2,61.9,CURIOSITY_GAP',
+  ].join('\n');
+  const parsedCsv = parseYouTubeStudioCsv(sampleCsv);
+  assert.equal(parsedCsv.rows.length, 2);
+  assert.equal(parsedCsv.rows[0].verdict, 'SCALE_WINNER');
+  assert.ok(parsedCsv.rows[0].banditReward > 0.75);
+
+  const tgSettings = buildChannelTopicSettings();
+  assert.equal(tgSettings.payload.has_topic_sidebar, true);
+
+  const dispatch = buildRenderDispatchPayload({
+    jobId: 'job_v5_1',
+    channelId: 'ch_vault',
+    channelMode: 'OUTLIER_DNA_CLONE',
+    topicThreadId: 104,
+    computeBackend: 'MODAL_L4',
+    scriptSpec: { topic: 'Gold Vault' },
+  });
+  assert.equal(dispatch.voiceEngine, 'KOKORO_82M');
+  assert.equal(dispatch.videoEngine, 'LTX_2_5_PLUS_VEO_HOOK');
+
+  const modalScript = path.resolve(process.cwd(), 'apps/worker/src/serverless/modal_worker.py');
+  const modalOut = JSON.parse(execFileSync(PYTHON_BIN, [modalScript]).toString('utf8'));
+  assert.equal(modalOut.voiceEngine, 'KOKORO_82M');
+
+  const kaggleNb = JSON.parse(
+    fs.readFileSync(path.resolve(process.cwd(), 'apps/worker/src/serverless/kaggle_render_worker.ipynb'), 'utf8')
+  );
+  assert.ok(Array.isArray(kaggleNb.cells) && kaggleNb.cells.length >= 3);
+});
+
+test('17. Cloudflare Worker Telegram Bot + Web Crypto Mini App HMAC + CSV API + Render Webhook', async () => {
+  const workerMod = await import('../cloudflare-tg-app/src/worker.js');
+  const worker = workerMod.default;
+
+  // Health endpoint
+  const healthRes = await worker.fetch(new Request('https://worker.test/health'), { COMPUTE_BACKEND: 'MODAL_L4' });
+  assert.equal(healthRes.status, 200);
+  assert.equal((await healthRes.json()).status, 'ok');
+
+  // Fail-closed Telegram webhook secret check
+  const badHook = await worker.fetch(
+    new Request('https://worker.test/telegram/webhook', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Telegram-Bot-Api-Secret-Token': 'wrong' },
+      body: JSON.stringify({ message: { text: '/start', chat: { id: 1 } } }),
+    }),
+    { TELEGRAM_WEBHOOK_SECRET: 'real_secret' }
+  );
+  assert.equal(badHook.status, 401);
+
+  // Native Web Crypto Mini App initData HMAC-SHA256 verification
+  const botToken = '123456:ABC-DEF1234ghIkl-zyx57W2v1u123ew11';
+  const params = new URLSearchParams({ auth_date: String(Math.floor(Date.now() / 1000)), user: '{"id":42}' });
+  const checkStr = [...params.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => `${k}=${v}`).join('\n');
+  const secretKey = crypto.createHmac('sha256', 'WebAppData').update(botToken).digest();
+  params.set('hash', crypto.createHmac('sha256', secretKey).update(checkStr).digest('hex'));
+  const verified = await workerMod.verifyTelegramInitDataWebCrypto(params.toString(), botToken);
+  assert.equal(verified.valid, true);
+
+  // Zero-API Studio CSV API endpoint
+  const csvRes = await worker.fetch(
+    new Request('https://worker.test/api/analytics/csv', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ csvText: 'Video title,Views,CTR,APV\nVault Short,410000,9.4,86.5' }),
+    }),
+    {}
+  );
+  const csvJson = await csvRes.json();
+  assert.equal(csvJson.ok, true);
+  assert.equal(csvJson.rows[0].verdict, 'SCALE_WINNER');
+});

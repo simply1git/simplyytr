@@ -1,0 +1,21 @@
+{
+  "name": "simplyytr-v3",
+  "version": "3.0.0",
+  "private": true,
+  "description": "SIMPLYYTR 3.0 — Compliant Multi-Channel Long-Form + Shorts Funnel YouTube Operations Platform",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev:web": "npm run dev --workspace=@simplyytr/web",
+    "dev:worker": "npm run dev --workspace=@simplyytr/worker",
+    "build": "npm run prisma:generate && npm run build --workspace=@simplyytr/web",
+    "start:web": "npm run start --workspace=@simplyytr/web",
+    "start:worker": "npm run start --workspace=@simplyytr/worker",
+    "prisma:generate": "prisma generate --schema=packages/database/prisma/schema.prisma",
+    "prisma:migrate": "prisma migrate deploy --schema=packages/database/prisma/schema.prisma",
+    "test": "node --test tests/run_all.mjs",
+    "test:python": "python3 -m py_compile apps/worker/src/media/render_engine.py"
+  }
+}

@@ -1,0 +1,27 @@
+{
+  // SIMPLYYTR 5.0 — Telegram Serverless Configuration (Dec 2026)
+  // Deploy with: npx tgcloud deploy
+  "name": "simplyytr-studio-control",
+  "entry": "tgcloud/bot.js",
+  "miniApp": {
+    "dir": "apps/web/out",
+    "title": "SIMPLYYTR 5.0 Studio"
+  },
+  "schedules": [
+    {
+      "name": "hourly-rss-outlier-scan",
+      "cron": "0 * * * *",
+      "handler": "scanOutlierFeeds"
+    },
+    {
+      "name": "daily-gpu-batch-dispatch",
+      "cron": "0 2 * * *",
+      "handler": "dispatchGpuBatch"
+    },
+    {
+      "name": "weekly-studio-csv-prompt",
+      "cron": "0 9 * * 1",
+      "handler": "promptWeeklyStudioCsv"
+    }
+  ]
+}

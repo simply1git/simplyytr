@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>SIMPLYYTR — Telegram Mini App Studio</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #09090b;
+      --surface: #121216;
+      --elev: #1a1a20;
+      --border: #26262e;
+      --text: #f4f4f5;
+      --muted: #a1a1aa;
+      --signal: #e5484d;
+      --ok: #22c55e;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--text); font-family: 'Inter', sans-serif; font-size: 13.5px; padding: 14px 14px 72px; }
+    .mono { font-family: 'JetBrains Mono', monospace; font-variant-numeric: tabular-nums; }
+    .top { display: flex; justify-content: space-between; align-items: center; padding-bottom: 12px; border-bottom: 1px solid var(--border); margin-bottom: 14px; }
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 9px; padding: 13px; margin-bottom: 12px; }
+    .tag { display: inline-block; font-size: 10.5px; padding: 2px 7px; border-radius: 4px; background: var(--elev); border: 1px solid var(--border); color: var(--muted); }
+    .btn { width: 100%; padding: 10px 12px; border-radius: 7px; border: 1px solid var(--border); background: var(--elev); color: var(--text); font-weight: 600; font-size: 13px; cursor: pointer; }
+    .btn-primary { background: var(--signal); border-color: var(--signal); color: #fff; }
+    input, select, textarea { width: 100%; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; color: var(--text); padding: 9px 10px; font-size: 13px; margin-bottom: 8px; }
+    .tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 14px; }
+    .tab { padding: 8px; border-radius: 6px; border: 1px solid var(--border); background: var(--surface); color: var(--muted); font-weight: 600; font-size: 12px; cursor: pointer; }
+    .tab.active { background: var(--elev); color: var(--text); border-color: var(--signal); }
+    .toast { display: none; position: fixed; bottom: 14px; left: 14px; right: 14px; background: var(--elev); border: 1px solid var(--ok); padding: 10px 12px; border-radius: 8px; font-size: 12px; }
+  </style>
+</head>
+<body>
+  <div class="top">
+    <div>
+      <div style="font-weight:700;letter-spacing:0.06em;">SIMPLYYTR</div>
+      <div class="mono" style="font-size:10.5px;color:var(--muted);">TELEGRAM STUDIO v5.2</div>
+    </div>
+    <span class="tag mono" style="color:var(--ok);" id="connBadge">LIVE</span>
+  </div>
+
+  <div class="tabs">
+    <button class="tab active" onclick="setTab('CREATORS', this)">Creators</button>
+    <button class="tab" onclick="setTab('RENDER', this)">Quick Render</button>
+    <button class="tab" onclick="setTab('CSV', this)">CSV Bandit</button>
+  </div>
+
+  <div id="content"></div>
+  <div class="toast mono" id="toast"></div>
+
+  <script>
+    // Replace with your deployed Cloudflare Worker URL after `npx wrangler deploy`:
+    const API_BASE = window.SIMPLYYTR_API_URL || 'https://simplyytr-tg-studio.etlabcode.workers.dev';
+    const tg = window.Telegram?.WebApp;
+    if (tg) { tg.ready(); tg.expand(); }
+
+    let activeTab = 'CREATORS';
+    let creators = [
+      { id: 'cr_1', name: 'Deep Architecture', mode: 'OUTLIER_DNA_CLONE', stage: 'SCOUTING RSS', views_30d: 642800, apv_pct: 84.2, telegram_topic_id: 104 },
+      { id: 'cr_2', name: 'Founder Clips Daily', mode: 'AUTHORIZED_BOUNTY_CLIPPING', stage: 'READY', views_30d: 1180400, apv_pct: 91.6, telegram_topic_id: 108 },
+      { id: 'cr_3', name: 'Abyssal Archive', mode: 'CC_BY_CURATED', stage: 'READY', views_30d: 294100, apv_pct: 79.4, telegram_topic_id: 112 },
+    ];
+
+    function notify(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.style.display = 'block';
+      setTimeout(() => (t.style.display = 'none'), 3200);
+    }
+
+    async function apiCall(path, opts = {}) {
+      if (!API_BASE) return null;
+      const res = await fetch(API_BASE + path, {
+        ...opts,
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Telegram-Init-Data': tg?.initData || '',
+          ...(opts.headers || {}),
+        },
+      });
+      return res.json();
+    }
+
+    async function boot() {
+      if (API_BASE) {
+        try {
+          const data = await apiCall('/api/creators');
+          if (data?.creators?.length) creators = data.creators;
+          document.getElementById('connBadge').textContent = data?.compute || 'CLOUDFLARE D1';
+        } catch (e) {
+          document.getElementById('connBadge').textContent = 'LOCAL PREVIEW';
+        }
+      } else {
+        document.getElementById('connBadge').textContent = 'SET API_BASE';
+      }
+      render();
+    }
+
+    function setTab(t, el) {
+      activeTab = t;
+      document.querySelectorAll('.tab').forEach((b) => b.classList.remove('active'));
+      el.classList.add('active');
+      render();
+    }
+
+    function render() {
+      const root = document.getElementById('content');
+      if (activeTab === 'CREATORS') {
+        root.innerHTML = creators
+          .map(
+            (c) => `
+          <div class="card">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+              <strong>${c.name}</strong>
+              <span class="tag mono" style="color:var(--ok);">${c.stage}</span>
+            </div>
+            <div style="margin-bottom:8px;">
+              <span class="tag mono">${c.mode}</span>
+              <span class="tag mono">TG #${c.telegram_topic_id || 0}</span>
+            </div>
+            <div class="mono" style="font-size:12px;color:var(--muted);">
+              30d Views: <strong style="color:var(--text);">${Number(c.views_30d).toLocaleString()}</strong> • APV: <strong style="color:var(--ok);">${c.apv_pct}%</strong>
+            </div>
+          </div>`
+          )
+          .join('');
+      } else if (activeTab === 'RENDER') {
+        root.innerHTML = `
+          <div class="card">
+            <div style="font-weight:600;margin-bottom:8px;">Dispatch GPU Video Render</div>
+            <select id="rCreator">${creators.map((c) => `<option value="${c.id}">${c.name}</option>`).join('')}</select>
+            <input id="rTitle" placeholder="Video title or outlier topic..." value="The Hidden Gold Vault Under Manhattan" />
+            <textarea id="rHook" rows="2" placeholder="0-3s viral hook...">80 feet beneath Manhattan sits a 90-ton steel door with zero hinges.</textarea>
+            <button class="btn btn-primary" onclick="dispatchRender()">Render on GPU &amp; Send to Telegram</button>
+          </div>`;
+      } else {
+        root.innerHTML = `
+          <div class="card">
+            <div style="font-weight:600;margin-bottom:6px;">Zero-API YouTube Studio CSV Import</div>
+            <textarea id="mCsv" rows="4" class="mono" style="font-size:11.5px;">Video title,Views,CTR,APV\nHidden Gold Vault,410000,9.4,86.5</textarea>
+            <button class="btn btn-primary" onclick="submitCsv()">Update Bandit Weights</button>
+          </div>`;
+      }
+    }
+
+    async function dispatchRender() {
+      const payload = {
+        creatorId: document.getElementById('rCreator').value,
+        title: document.getElementById('rTitle').value,
+        hook: document.getElementById('rHook').value,
+      };
+      await apiCall('/api/jobs/dispatch', { method: 'POST', body: JSON.stringify(payload) });
+      notify('Render job dispatched! Export Pack will arrive in your Telegram Topic.');
+    }
+
+    async function submitCsv() {
+      const csvText = document.getElementById('mCsv').value;
+      await apiCall('/api/analytics/csv', { method: 'POST', body: JSON.stringify({ csvText }) });
+      notify('Studio CSV parsed — Bandit hook weights updated.');
+    }
+
+    boot();
+  </script>
+</body>
+</html>

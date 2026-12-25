@@ -1,0 +1,16 @@
+{
+  "name": "@simplyytr/remotion-studio",
+  "version": "3.5.0",
+  "private": true,
+  "scripts": {
+    "studio": "remotion studio src/Root.tsx",
+    "render:long": "remotion render src/Root.tsx LongFormPillar out/long_form.mp4",
+    "render:short": "remotion render src/Root.tsx ShortFunnelClip out/short_funnel.mp4",
+    "render:clip": "remotion render src/Root.tsx ClippingBountyShort out/clip_bounty.mp4"
+  },
+  "dependencies": {
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "remotion": "^4.0.240"
+  }
+}

@@ -1,0 +1,29 @@
+name = "simplyytr-tg-studio"
+main = "src/worker.js"
+compatibility_date = "2026-12-01"
+
+[triggers]
+# Hourly Zero-YouTube-API RSS outlier scan + Daily 02:00 UTC GPU batch dispatch
+crons = ["0 * * * *", "0 2 * * *"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "simplyytr-studio-db"
+database_id = "19c24bb5-b153-44f6-8e0d-610cecad647b"
+
+[[r2_buckets]]
+binding = "MEDIA_BUCKET"
+bucket_name = "simplyytr-media"
+
+[vars]
+COMPUTE_BACKEND = "MODAL_L4"
+MINI_APP_URL = "https://simplyytr-tma.etlabcode.workers.dev"
+R2_PUBLIC_URL = "https://cdn.yourdomain.com"
+
+# Set secrets via CLI (never commit to git):
+# npx wrangler secret put TELEGRAM_BOT_TOKEN
+# npx wrangler secret put TELEGRAM_WEBHOOK_SECRET
+# npx wrangler secret put TELEGRAM_OPERATOR_CHAT_ID
+# npx wrangler secret put GEMINI_API_KEY
+# npx wrangler secret put PIPELINE_SECRET
+# npx wrangler secret put MODAL_WEBHOOK_URL
