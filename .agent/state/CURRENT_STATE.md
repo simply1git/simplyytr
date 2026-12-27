@@ -1,20 +1,35 @@
 # Current State
-status: SIMPLYYTR_3_5_SCRUBBED_AND_PUSHED_TO_GITHUB_MAIN
-current_phase: PHASE_28_PUBLIC_REPO_SANITIZATION_COMPLETE
-current_task: git-history-scrubbed-and-force-pushed-ready-for-owner-public-checklist
-last_verified_pipeline: "algorithm_vph_security_legacy_cloud_and_scrubbed_history_suite"
+status: SIMPLYYTR_5_2_LIVE_ON_CLOUDFLARE_AND_TELEGRAM
+current_phase: PHASE_29_V5_2_CLOUDFLARE_TG_LIVE_AND_HANDOFF
+current_task: handoff-doc-created-all-28-videos-live-in-r2-d1
+last_verified_pipeline: "v5.2_17_of_17_tests_plus_56_of_56_live_r2_media_head_checks"
 active_branch: "main"
+head_commit: "fec136a"
+backup_branch: "archive-v2 (6990e5f)"
 primary_workspace_path: "D:\\Projects\\SIMPLYYTR"
-adr_reference: "docs/adr/ADR-011-UNIFIED-STUDIO-UX-AND-CLOUD-24-7-RUNTIME.md"
+canonical_handoff_doc: "docs/HANDOFF.md"
+
+live_endpoints:
+  cloudflare_account: "etlabcode@gmail.com (b05a91eb15f90990158042879099b0b3)"
+  worker_api: "https://simplyytr-tg-studio.etlabcode.workers.dev"
+  worker_health: "https://simplyytr-tg-studio.etlabcode.workers.dev/health"
+  telegram_mini_app: "https://simplyytr-tma.etlabcode.workers.dev"
+  desktop_studio_os: "https://simplyytr-tma.etlabcode.workers.dev/studio.html"
+  telegram_bot: "@SimplyytrStudio_bot (webhook registered)"
+  d1_database: "simplyytr-studio-db (19c24bb5-b153-44f6-8e0d-610cecad647b, APAC, 6 tables)"
+  r2_bucket: "simplyytr-media (Standard, 28 MP4s + 28 thumbs, 1045.7 MB)"
 
 verification_summary:
-  github_and_public_readiness:
-    - "Sanitized hardcoded Windows user paths (C:\\Users\\Hp\\...) in apps/web/src/app/api/pipeline/podcast/route.ts, scratch/shorts-pipeline/scripts/*.py, scratch/shorts-pipeline/channel_profiles.json, and SIMPLYYTR.code-workspace"
-    - "Created pre-scrub immutable backup mirror at scratch/cleanup/simplyytr-pre-public-backup.git (gitignored)"
-    - "Executed git-filter-repo across all 113 commits on main removing apps/storage/chrome_profile, apps/backend/storage/chrome_profile, apps/backend/storage/debug_create_failed.png, apps/backend/client_secret.json, packages/database/prisma/dev.db, kaggle-worker/__pycache__, and historical fallback tokens via expressions.txt"
-    - "Force-pushed clean sanitized main (9378e74, ~13.6 MB pack, 0 historical leaks) to https://github.com/simply1git/simplyytr.git and synced local main to origin/main"
-  algorithm_and_growth_methodology:
-    - "Implemented Beyondnikhil huHFNReVll8 (t=807s Reaction Model, live VPH outlier gate, Pool keywords, Channel History lock) & Jake Trinder methodology across Python pipelines & Obsidian Studio UI"
+  v5_2_tests: "17/17 pass (0 failures), including drawtext Windows font/expansion fix, R2 path-traversal guard, HTTP 206 Range streaming, and RSS channel ID validation"
+  live_media_check: "56/56 HTTP 200 (28 videos + 28 thumbnails), HTTP 206 Partial Content Range streaming verified"
+  secrets_configured: "TELEGRAM_BOT_TOKEN, GEMINI_API_KEY, TELEGRAM_WEBHOOK_SECRET, PIPELINE_SECRET, TELEGRAM_OPERATOR_CHAT_ID (values stored only in Cloudflare Worker secrets; 0 tracked in git)"
+  credential_guard: "PASSED on every commit (2131536, 759592c, fec136a)"
+  not_yet_configured:
+    - "MODAL_WEBHOOK_URL (new Render jobs queue in D1 as QUEUED_NO_GPU until Modal worker is deployed)"
+    - "Automated YouTube Data API upload (phone-first 1-tap Copy-to-YouTube is active)"
+    - "R2_PUBLIC_URL custom domain (streaming runs via Worker /media/*)"
+    - "Hourly cron RSS scan implementation & strict operator auth on POST /api/*"
+    - "Persist CSV Bandit updates into D1 bandit_weights"
   safety_preservations:
-    - "SystemSettings.autoPublishOnline remains false by default; /api/cron/publish and /api/pipeline/publish enforce fail-closed guards"
-    - "0 tracked secrets across HEAD and all 113 commits in Git history"
+    - "All 28 podcast clips tagged VERIFY_RIGHTS; starter creator/bounty rows labeled SEED METRICS / (D1 Seed)"
+    - "Legacy root v3.5 codebase preserved untouched on main and backed up at origin/archive-v2 (6990e5f)"

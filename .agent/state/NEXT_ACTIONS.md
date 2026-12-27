@@ -1,9 +1,15 @@
 # Next Actions
 
-1. **Final Checks Before Switching GitHub Visibility to Public:**
-   - Verify you have revoked/rotated historical provider credentials (`myaccount.google.com/device-activity`, Google Cloud OAuth secret, `PIPELINE_SECRET`, R2/Supabase/API keys per [`docs/build-readiness/PHASE_5A_CREDENTIAL_ROTATION_PLAN.md`](../../docs/build-readiness/PHASE_5A_CREDENTIAL_ROTATION_PLAN.md)).
-   - Contact GitHub Support (`https://support.github.com/contact`) to purge any cached unreachable commit views (`0daf3ae`, `f3d038d`, `50845a1`) on `simply1git/simplyytr`, then switch repository visibility to **Public** under **Settings → Danger Zone → Change visibility**.
-2. **Deploy 24/7 Cloud Node (Oracle ARM / VPS):**
-   - Clone `https://github.com/simply1git/simplyytr.git` on your server, configure `.env`, and run `./deploy.sh` per [`docs/CLOUD_24_7_DEPLOYMENT.md`](../../docs/CLOUD_24_7_DEPLOYMENT.md).
-3. **Optional Local Mirror Cleanup:**
-   - After confirming GitHub UI shows only the scrubbed history, you may delete the local backup mirrors inside `scratch/cleanup/` (`simplyytr-pre-public-backup.git`, etc.).
+1. **Rotate Credentials Exposed in Chat:**
+   - Rotate `TELEGRAM_BOT_TOKEN` (`@BotFather` `/revoke`) and `GEMINI_API_KEY` (Google AI Studio), then update via `npx wrangler secret put` inside `simplyytr-v5.2-cloudflare-tg-live/cloudflare-tg-app/` (and re-run Telegram `setWebhook` if bot token changes).
+   - Complete remaining historical rotations per [`docs/build-readiness/PHASE_5A_CREDENTIAL_ROTATION_PLAN.md`](../../docs/build-readiness/PHASE_5A_CREDENTIAL_ROTATION_PLAN.md) before switching GitHub visibility to Public.
+2. **Finish Telegram Operator Setup:**
+   - Tap **Start** in `@SimplyytrStudio_bot` once so cron/render alerts can DM `TELEGRAM_OPERATOR_CHAT_ID`.
+   - Paste `https://simplyytr-tma.etlabcode.workers.dev` into `@BotFather` → `/newapp` if not already linked.
+3. **Start Publishing Ready Videos (Available Now):**
+   - Review `VERIFY_RIGHTS` on each clip in the **Videos** tab, download MP4, tap **Copy YT Pack**, upload via YouTube Studio, and mark `UPLOADED` with the YouTube URL.
+4. **Automate Cloud Rendering & RSS Discovery:**
+   - Deploy `simplyytr-v5.2-cloudflare-tg-live/apps/worker/src/serverless/modal_worker.py` and set `MODAL_WEBHOOK_URL` on `simplyytr-tg-studio`.
+   - Wire `scheduled()` in `cloudflare-tg-app/src/worker.js` to scan `creators.rss_feed_ids` into D1 `outliers` and persist `/api/analytics/csv` results into `bandit_weights`.
+   - Tighten auth on `POST /api/*` routes (require verified `X-Telegram-Init-Data` matching operator ID or bearer token) before exposing publicly.
+5. **See full AI handoff:** [`docs/HANDOFF.md`](../../docs/HANDOFF.md).
