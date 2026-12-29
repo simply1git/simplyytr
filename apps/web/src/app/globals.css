@@ -1,85 +1,46 @@
-@import "tailwindcss";
-
-@layer base {
-  :root {
-    --surface-canvas: #09090b;
-    --surface-panel: #0e0f14;
-    --surface-card: #13151d;
-    --surface-elevated: #191c27;
-    --border-hairline: rgba(255, 255, 255, 0.08);
-
-    --color-cyan: #06b6d4;
-    --color-emerald: #10b981;
-    --color-amber: #f59e0b;
-  }
-
-  body {
-    background-color: var(--surface-canvas);
-    color: #f4f4f5;
-    font-family: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-    background-image:
-      radial-gradient(ellipse 75% 45% at 50% -12%, rgba(6, 182, 212, 0.09), transparent 70%),
-      radial-gradient(ellipse 50% 35% at 85% 15%, rgba(168, 85, 247, 0.05), transparent 65%);
-    background-attachment: fixed;
-  }
-
-  /* Crisp keyboard focus rings across all interactive surfaces */
-  button:focus-visible,
-  a:focus-visible,
-  input:focus-visible,
-  select:focus-visible,
-  textarea:focus-visible {
-    outline: none;
-    box-shadow: 0 0 0 2px rgba(34, 211, 238, 0.55);
-  }
+:root {
+  --bg-canvas: #09090b;
+  --bg-rail: #0d0d10;
+  --bg-surface: #121215;
+  --bg-elevated: #18181c;
+  --bg-hover: #1f1f25;
+  --border-subtle: #232329;
+  --border-strong: #32323b;
+  --text-primary: #f4f4f5;
+  --text-secondary: #a1a1aa;
+  --text-muted: #71717a;
+  --accent-signal: #e5484d;
+  --accent-signal-hover: #f2555a;
+  --status-ok: #22c55e;
+  --status-warn: #f59e0b;
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
 }
 
-.font-sora {
-  font-family: 'Sora', 'Plus Jakarta Sans', sans-serif;
+* {
+  box-sizing: border-box;
 }
 
-.font-mono,
-.font-mono-terminal {
-  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
 }
 
-/* Studio Surface Primitives */
-.glass-panel {
-  background-color: rgba(14, 15, 20, 0.82);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+.mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
 }
 
-.studio-card {
-  background-color: #11131a;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 1rem;
-  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.28);
-}
-
-.studio-card-hover {
-  transition: border-color 150ms ease, transform 150ms ease, box-shadow 150ms ease;
-}
-.studio-card-hover:hover {
-  border-color: rgba(255, 255, 255, 0.16);
-}
-
-/* Precision NLE Thin Scrollbars */
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
-
-::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.12);
-  border-radius: 9999px;
-}
-
-::-webkit-scrollbar-thumb:hover {
-  background: rgba(34, 211, 238, 0.45);
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
 }

@@ -1,100 +1,25 @@
-# SIMPLYYTR — State-of-the-Art Autonomous YouTube Revenue Engine (2026)
+# SIMPLYYTR 3.0 — Compliant Long-Form + Shorts Funnel YouTube Operations Platform
 
-**SIMPLYYTR** is an end-to-end, multi-agent autonomous operations platform engineered for real-time video intelligence, recursive learning from viewer retention, pre-flight monetization compliance, and zero-marginal-cost distributed rendering.
+A complete architectural rebuild of `simply1git/simplyytr` that eliminates split-brain duplication, fixes all security/auth/compliance/Docker bugs, removes obsolete Puppeteer scraping, and introduces **Long-Form Pillar → Short-Form Funnel** growth, **Autonomous Channel Blueprinting**, **Real YouTube Analytics v2 + Thompson Sampling**, and a **Telegram Mini App + Channel Cross-Post Hub**.
 
----
+## What Changed From v2 -> 3.0
 
-## 🏗️ Architectural Overview
+- **Single Source of Truth (`packages/core`):** Eliminated duplicate diverged services between `apps/backend` and `apps/web`.
+- **Real Security & Auth:** Implemented scrypt operator login + signed HttpOnly session cookies, Telegram Mini App `initData` HMAC-SHA256 auth, CSRF protection, and AES-256-GCM encryption at rest for YouTube OAuth tokens.
+- **Zero Blocking HTTP Routes:** Replaced `execFileSync()` in Next.js API routes with an atomic async job queue consumed by `apps/worker`.
+- **Fixed Docker Deployment:** Separated immutable code (`/app`) from mutable media volumes (`/app/data`) so updates are never shadowed by stale named volumes.
+- **No Puppeteer Uploader:** Uses official YouTube Data API v3 streaming chunked Resumable Uploads (8 MiB chunks, zero OOM), sets `status.containsSyntheticMedia`, and tracks the dedicated 100-uploads/day `QuotaLedger`.
+- **Real Analytics & Learning:** Replaced public `/shorts/` HTML scraping with official YouTube Analytics API v2 (`reports.query`) feeding a real Beta-Bernoulli Thompson Sampling bandit optimizing `averageViewPercentage` and subscriber conversion.
+- **Hub-and-Spoke Strategy:** Builds 8–20 min mid-roll eligible Long-Form Pillars + 3–5 derivative Short-Form Funnel Clips with Related Video links, FTC-compliant disclosures, and Telegram Channel cross-posts (capturing Telegram's Dec 2026 algorithmic "For You" feed).
+- **Autonomous Channel Blueprinting:** Researches high-RPM niches, generates brand kits, SEO descriptions, pillar series, and 90-day YPP roadmaps, then guides a 60-second Brand Account + OAuth handoff (respecting YouTube's rule against automated account creation).
 
-The platform operates across five interconnected operational layers:
+## Quick Start
 
-```mermaid
-flowchart TD
-  subgraph Intelligence & Research
-    A[Competitor Channels] -->|Velocity Tracker| B(Competitive Pulse)
-    B -->|Predation Trigger| C{Multi-Agent Core}
-    D[Google Trends RSS] --> C
-  end
+```bash
+cp .env.example .env
+# Fill in secrets, DATABASE_URL, YOUTUBE_CLIENT_ID/SECRET, and TELEGRAM_BOT_TOKEN
 
-  subgraph Orchestration & Compliance
-    C -->|Hook, Body, CTA| E[Ad-Safe Lexicon Filter]
-    E -->|Pre-Flight Audit| F[Content ID Simulation Proxy]
-    F -->|Sanitized Scripted Job| G[(Supabase / Prisma DB)]
-  end
-
-  subgraph Distributed Rendering Cluster
-    G -->|Poll Scripted Jobs| H[Kaggle GPU Worker]
-    G -->|Dispatch Trigger| I[GitHub Actions Serverless Nodes]
-    H & I -->|Upload MP4 & JPG| J[Cloudflare R2 Object Storage]
-  end
-
-  subgraph Publishing & Feedback
-    J -->|Poll Ready Jobs| K[Puppeteer Stealth Uploader]
-    K -->|Publish & Disclose Synthetic Media| L[YouTube Studio]
-    L -->|Daily Retention & View Telemetry| M[RLYA Learning Core]
-    M -->|Adaptive Hook Pacing Tuning| C
-  end
+npm test
+npm run test:python
+docker compose up --build -d
 ```
-
----
-
-## 🚀 Key SOTA Capabilities
-
-### 1. 🕹️ Cyber-Noir Command Center (`apps/web`)
-- **Design System:** Obsidian Black (`#0e0e0f`), Electric Glow-Cyan (`#00f0ff`), Terminal Green (`#00fb40`), Alert Orange (`#ff8c00`) with Sora & JetBrains Mono typography.
-- **7 Mission Control Tabs:** Command Center, Competitive Pulse, Compliance Proxy, RLYA Learning Core, Compute Nodes, Revenue Center, and System Configuration Bay.
-
-### 2. ⚡ Competitive Pulse & Trend-Jacking
-- **Velocity Tracker:** Scans rival channels and calculates real-time velocity (views/hour).
-- **Rapid-Response Generation:** Triggers counter-narrative and high-energy shorts in `<4 hours` to ride viral waves before saturation.
-
-### 3. 🛡️ Compliance & Content ID Simulation Proxy
-- **Ad-Safe Lexicon Scanner:** Automatically replaces demonetization triggers (e.g., *"killed it"* $\rightarrow$ *"crushed it"*, *"insane"* $\rightarrow$ *"wild"*, *"destroy"* $\rightarrow$ *"transform"*).
-- **Pre-Flight Risk Score:** Computes real-time copyright and demonetization risk percentages.
-- **Synthetic Media Disclosure:** Automatically tags YouTube's altered/synthetic media disclosure requirements.
-
-### 4. 🧠 Recursive Learning Core (RLYA)
-- **Second-by-Second Telemetry:** Analyzes audience retention drop-offs and adjusts prompt hook density (e.g. 2s vs 3s hook duration, rapid scene cuts).
-- **Autonomous Niche Pivot:** Automatically suggests and pivots channel niches when view metrics fall below engagement thresholds.
-
-### 5. 🖥️ Zero-Marginal-Cost Distributed Rendering
-- **Hybrid Compute Map:** Leverages **Kaggle GPU workers** (SadTalker lip-sync & Faster-Whisper) alongside parallel **GitHub Actions headless matrix runners** for near-$0 marginal cost FFmpeg rendering.
-
----
-
-## 🛠️ Tech Stack & Prerequisites
-
-- **Frontend / HUD:** Next.js 16 + React 19 + Tailwind CSS + Material Symbols
-- **Backend Service:** Node.js + Express + TypeScript + node-cron
-- **Database:** Supabase PostgreSQL + Prisma ORM
-- **Object Storage:** Cloudflare R2
-- **Video Workers:** Python 3.11 + FFmpeg + Edge-TTS + yt-dlp + Faster-Whisper + SadTalker
-- **Uploader Agent:** Node.js + Puppeteer Extra (Stealth Plugin)
-
----
-
-## ⚙️ Running Locally
-
-1. **Install Dependencies:**
-   ```bash
-   npm install
-   npm run postinstall --workspace=web
-   ```
-
-2. **Generate Database Client:**
-   ```bash
-   npx prisma generate --schema=packages/database/prisma/schema.prisma
-   ```
-
-3. **Start the Master Command Center:**
-   ```bash
-   cd apps/web
-   npm run dev
-   ```
-   *Access the HUD at `http://localhost:3000`.*
-
-4. **Start the Backend Engine & Cron Clock:**
-   ```bash
-   cd apps/backend
-   npm run dev
-   ```

@@ -1,7 +1,7 @@
 # Current State
-status: SIMPLYYTR_5_2_LIVE_ON_CLOUDFLARE_AND_TELEGRAM
-current_phase: PHASE_29_V5_2_CLOUDFLARE_TG_LIVE_AND_HANDOFF
-current_task: handoff-doc-created-all-28-videos-live-in-r2-d1
+status: SIMPLYYTR_5_2_CLEAN_ROOT_LIVE_ON_CLOUDFLARE_AND_TELEGRAM
+current_phase: PHASE_30_CLEAN_REPO_ROOT_PROMOTION
+current_task: v5.2-promoted-to-root-legacy-clutter-removed-archived-on-archive-v2
 last_verified_pipeline: "v5.2_17_of_17_tests_plus_56_of_56_live_r2_media_head_checks"
 active_branch: "main"
 head_commit: "fec136a"
@@ -32,4 +32,4 @@ verification_summary:
     - "Persist CSV Bandit updates into D1 bandit_weights"
   safety_preservations:
     - "All 28 podcast clips tagged VERIFY_RIGHTS; starter creator/bounty rows labeled SEED METRICS / (D1 Seed)"
-    - "Legacy root v3.5 codebase preserved untouched on main and backed up at origin/archive-v2 (6990e5f)"
+    - "Legacy v2/v3.5 codebase removed from main (544 -> 110 tracked files; ~5.7 GB local clutter freed) and preserved at origin/archive-v2 (6990e5f)"

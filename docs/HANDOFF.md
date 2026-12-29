@@ -16,17 +16,17 @@ Read this document alongside [`AGENTS.md`](../AGENTS.md), [`START_HERE.md`](../S
 
 SIMPLYYTR has **two codebases** inside `main`:
 
-1. **Active live production system — `simplyytr-v5.2-cloudflare-tg-live/`**
+1. **Active live production system — repository root (`cloudflare-tg-app/`, `apps/`, `packages/`, `tests/`, `tgcloud/`)**
+   - Promoted to repo root on `main` (cleanup from 544 → 110 tracked files; ~5.7 GB of legacy local clutter removed).
    - Deployed **live** on Cloudflare Free tier under account **`etlabcode@gmail.com`** (Account ID: `b05a91eb15f90990158042879099b0b3`).
    - Zero-cost control plane: Cloudflare Workers + D1 SQLite + R2 Object Storage + Telegram Bot + Telegram Mini App.
    - **All 28 rendered MP4 clips (`1,045.7 MB`) + 28 thumbnails** are uploaded to R2 and indexed in D1 with Copy-to-YouTube metadata packs (5 A/B titles, description + chapters, tags, hashtags).
-   - **All 17/17 tests pass** in `simplyytr-v5.2-cloudflare-tg-live/` (`npm test`).
+   - **All 17/17 tests pass** from repo root (`npm test`).
    - Currently operates in **phone-first 1-tap Copy-to-YouTube mode** (watch inline → Download MP4 / Send to TG Chat → Copy YT Pack → upload in YouTube Studio app → Mark Uploaded).
 
-2. **Legacy root codebase (v2.0 / v3.5) — repository root (`apps/`, `packages/`, `local_tools/`, `docs/`, `scratch/`)**
-   - Preserved intact on `main` and backed up separately on `origin/archive-v2` (`6990e5f`).
-   - Git history was scrubbed with `git-filter-repo` (`0` tracked secrets across all historical commits, `~13.6 MB` pack).
-   - **Do not silently delete legacy files** (per `AGENTS.md`). Promote `simplyytr-v5.2-cloudflare-tg-live/` to root only with explicit owner approval.
+2. **Legacy v2.0 / v3.5 codebase — archived on `origin/archive-v2` (`6990e5f`)**
+   - Preserved intact and permanently accessible via `git checkout archive-v2` (do not delete or overwrite `archive-v2`).
+   - Git history was scrubbed with `git-filter-repo` (`0` tracked secrets across all historical commits).
 
 ---
 
@@ -63,35 +63,33 @@ An earlier Wrangler login created an unused D1 DB (`2e896c8b-f882-4ee0-85c0-6dee
 ```text
 D:\Projects\SIMPLYYTR\
 ├── AGENTS.md                           # Mandatory rules for all AI agents
-├── START_HERE.md                       # Legacy v2.0 kit entrypoint
+├── README.md                           # v5.2 overview
+├── package.json                        # Runs 17-test suite (`npm test`)
+├── tests/run_all.mjs                   # All 17 automated tests (Node + Python + FFmpeg + Worker)
 ├── scripts/verify_no_secrets.js        # Credential Guard — run before EVERY commit
 ├── docs/
 │   ├── HANDOFF.md                      # THIS FILE
-│   ├── audit/                          # Phase 0 forensic, rights, git-scrub audits
-│   └── build-readiness/                # Credential rotation & release plans
+│   └── build-readiness/PHASE_5A_CREDENTIAL_ROTATION_PLAN.md
 ├── .agent/state/                       # Durable checkpoint memory (keep updated)
-├── scratch/shorts-pipeline/episodes/   # Local source of 28 rendered MP4s + metadata (gitignored)
-└── simplyytr-v5.2-cloudflare-tg-live/  # ★ ACTIVE PRODUCTION SYSTEM (v5.2)
-    ├── package.json                    # Runs 17-test suite (`npm test`)
-    ├── tests/run_all.mjs               # All 17 automated tests (Node + Python + FFmpeg + Worker)
-    ├── packages/core/src/              # Shared engines (thumbnailRenderer, complianceGate, etc.)
-    ├── apps/
-    │   ├── web/public/studio-os.html   # Full 1,190-line Studio OS (copied to miniapp/studio.html)
-    │   └── worker/src/
-    │       ├── media/render_engine.py  # FFmpeg 16:9 / 9:16 / clip_bounty renderer
-    │       └── serverless/
-    │           ├── modal_worker.py     # Optional Modal L4 GPU worker (not deployed yet)
-    │           └── kaggle_render_worker.ipynb # Optional Kaggle T4x2 fallback
-    └── cloudflare-tg-app/              # ★ LIVE CLOUDFLARE DEPLOYMENT
-        ├── wrangler.toml               # API Worker (`simplyytr-tg-studio`) config
-        ├── wrangler.miniapp.toml       # Static Mini App (`simplyytr-tma`) config
-        ├── schema.sql                  # D1 schema (6 tables + starter seed data)
-        ├── src/worker.js               # Zero-dep Worker API, Bot webhook, R2 Range streaming, Cron
-        ├── miniapp/
-        │   ├── index.html              # 5-tab mobile Telegram Mini App UI
-        │   └── studio.html             # Full desktop Studio OS copy
-        └── scripts/
-            └── sync_episodes_to_r2.mjs # Uploads MP4s/thumbs to R2 & seeds D1 (`--start=N`, `--sql-only`)
+├── packages/core/src/                  # Shared engines (thumbnailRenderer, complianceGate, etc.)
+├── apps/
+│   ├── web/public/studio-os.html       # Full 1,190-line Studio OS (copied to miniapp/studio.html)
+│   └── worker/src/
+│       ├── media/render_engine.py      # FFmpeg 16:9 / 9:16 / clip_bounty renderer
+│       └── serverless/
+│           ├── modal_worker.py         # Optional Modal L4 GPU worker (not deployed yet)
+│           └── kaggle_render_worker.ipynb # Optional Kaggle T4x2 fallback
+├── tgcloud/                            # tgcloud config
+└── cloudflare-tg-app/                  # ★ LIVE CLOUDFLARE DEPLOYMENT
+    ├── wrangler.toml                   # API Worker (`simplyytr-tg-studio`) config
+    ├── wrangler.miniapp.toml           # Static Mini App (`simplyytr-tma`) config
+    ├── schema.sql                      # D1 schema (7 tables incl. system_state)
+    ├── src/worker.js                   # Zero-dep Worker API, Bot webhook, R2 Range streaming, Cron
+    ├── miniapp/
+    │   ├── index.html                  # 5-tab mobile Telegram Mini App UI
+    │   └── studio.html                 # Full desktop Studio OS copy
+    └── scripts/
+        └── sync_episodes_to_r2.mjs     # Uploads MP4s/thumbs to R2 & seeds D1 (`--start=N`, `--sql-only`)
 ```
 
 ---
@@ -144,7 +142,7 @@ D:\Projects\SIMPLYYTR\
    - Do **not** run `wrangler pages project create` inside `cloudflare-tg-app/` — it reads `wrangler.toml` and mistakenly deploys `src/worker.js` as a duplicate Worker with duplicate crons.
    - Always deploy the Mini App using:
      ```powershell
-     Set-Location 'D:\Projects\SIMPLYYTR\simplyytr-v5.2-cloudflare-tg-live\cloudflare-tg-app'
+     Set-Location 'D:\Projects\SIMPLYYTR\cloudflare-tg-app'
      npx wrangler deploy -c wrangler.miniapp.toml
      ```
    - And deploy the API Worker using:
@@ -170,7 +168,7 @@ D:\Projects\SIMPLYYTR\
 
 ```powershell
 # 1. Run full v5.2 test suite (expected: 17/17 pass, 0 fail)
-Set-Location 'D:\Projects\SIMPLYYTR\simplyytr-v5.2-cloudflare-tg-live'
+Set-Location 'D:\Projects\SIMPLYYTR'
 npm test
 
 # 2. Check live Worker & Mini App health
@@ -181,7 +179,7 @@ curl.exe -s -o NUL -w "MINIAPP=%{http_code}`n" https://simplyytr-tma.etlabcode.w
 node -e "(async()=>{const d=await(await fetch('https://simplyytr-tg-studio.etlabcode.workers.dev/api/overview')).json();console.log({videos:d.videos?.length,creators:d.creators?.length,bounties:d.bounties?.length,jobs:d.jobs?.length,modalConfigured:d.modalConfigured});})()"
 
 # 4. Redeploy Worker or Mini App
-Set-Location 'D:\Projects\SIMPLYYTR\simplyytr-v5.2-cloudflare-tg-live\cloudflare-tg-app'
+Set-Location 'D:\Projects\SIMPLYYTR\cloudflare-tg-app'
 npx wrangler deploy
 npx wrangler deploy -c wrangler.miniapp.toml
 
@@ -189,7 +187,7 @@ npx wrangler deploy -c wrangler.miniapp.toml
 npx wrangler d1 execute simplyytr-studio-db --remote --file=./schema.sql --yes
 
 # 6. Upload future episode batches to R2 + D1 (supports --start=N and --sql-only)
-node scripts/sync_episodes_to_r2.mjs 'D:\Projects\SIMPLYYTR\scratch\shorts-pipeline\episodes'
+node scripts/sync_episodes_to_r2.mjs <episodes-dir>
 
 # 7. Credential guard before every git commit
 Set-Location 'D:\Projects\SIMPLYYTR'

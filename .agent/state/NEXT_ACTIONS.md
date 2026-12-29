@@ -1,7 +1,7 @@
 # Next Actions
 
 1. **Rotate Credentials Exposed in Chat:**
-   - Rotate `TELEGRAM_BOT_TOKEN` (`@BotFather` `/revoke`) and `GEMINI_API_KEY` (Google AI Studio), then update via `npx wrangler secret put` inside `simplyytr-v5.2-cloudflare-tg-live/cloudflare-tg-app/` (and re-run Telegram `setWebhook` if bot token changes).
+   - Rotate `TELEGRAM_BOT_TOKEN` (`@BotFather` `/revoke`) and `GEMINI_API_KEY` (Google AI Studio), then update via `npx wrangler secret put` inside `cloudflare-tg-app/` (and re-run Telegram `setWebhook` if bot token changes).
    - Complete remaining historical rotations per [`docs/build-readiness/PHASE_5A_CREDENTIAL_ROTATION_PLAN.md`](../../docs/build-readiness/PHASE_5A_CREDENTIAL_ROTATION_PLAN.md) before switching GitHub visibility to Public.
 2. **Finish Telegram Operator Setup:**
    - Tap **Start** in `@SimplyytrStudio_bot` once so cron/render alerts can DM `TELEGRAM_OPERATOR_CHAT_ID`.
@@ -9,7 +9,7 @@
 3. **Start Publishing Ready Videos (Available Now):**
    - Review `VERIFY_RIGHTS` on each clip in the **Videos** tab, download MP4, tap **Copy YT Pack**, upload via YouTube Studio, and mark `UPLOADED` with the YouTube URL.
 4. **Automate Cloud Rendering & RSS Discovery:**
-   - Deploy `simplyytr-v5.2-cloudflare-tg-live/apps/worker/src/serverless/modal_worker.py` and set `MODAL_WEBHOOK_URL` on `simplyytr-tg-studio`.
+   - Deploy `apps/worker/src/serverless/modal_worker.py` and set `MODAL_WEBHOOK_URL` on `simplyytr-tg-studio`.
    - Wire `scheduled()` in `cloudflare-tg-app/src/worker.js` to scan `creators.rss_feed_ids` into D1 `outliers` and persist `/api/analytics/csv` results into `bandit_weights`.
    - Tighten auth on `POST /api/*` routes (require verified `X-Telegram-Init-Data` matching operator ID or bearer token) before exposing publicly.
 5. **See full AI handoff:** [`docs/HANDOFF.md`](../../docs/HANDOFF.md).

@@ -1,126 +1,42 @@
 # dependencies
-node_modules
-.pnp
-.pnp.js
-
-# testing
-coverage
-
-# next.js
+node_modules/
 .next/
 out/
-build
 dist/
+build/
 
-# misc
-.DS_Store
-*.pem
-
-# debug
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-.pnpm-debug.log*
-
-# env files (NEVER COMMIT THESE)
+# environment & credentials (NEVER COMMIT)
 .env
 .env.*
 !.env.example
-.env.local
-.env.development.local
-.env.test.local
-.env.production.local
-
-# vercel
-.vercel
-
-# typescript
-*.tsbuildinfo
-next-env.d.ts
-
-# local storage and browser session containment (STRICT - NEVER COMMIT)
-**/chrome_profile/**
-**/chrome_data/**
-**/user_data/**
-**/*chrome*profile*/**
-**/Default/Network/Cookies*
-**/Default/Login Data*
-**/Default/Web Data*
-**/Local State*
-**/storage/**
-**/apps/*/storage/**
-**/apps/uploader-agent/downloads/**
-**/apps/uploader-agent/storage/**
-**/temp_assets/**
-ytdownlod/
-
-# media and temporary binaries
-*.mp4
-*.mp3
-*.wav
-*.jpg
-*.png
-*.vtt
-*.ass
-debug_create_failed.png
-
-# databases and sqlite artifacts
-.local_db_data/
-*.db
-*.db-journal
-*.db-wal
-*.sqlite
-*.sqlite3
-*.log
-
-# Kaggle & Google API keys / tokens / certificates (recursive match)
-**/kaggle.json
 **/client_secret*.json
 **/service_account*.json
 **/token*.json
-**/tokens.json
 **/youtube_credentials.json
+**/kaggle.json
 **/*.pem
 **/*.key
 **/*.pfx
 **/*.p12
-**/*.pkcs12
 
-# python artifacts & local runtime data
+# local runtime, storage & media
+data/
+storage/
+scratch/
+.local_db_data/
+*.log
+*.db
+*.sqlite*
 __pycache__/
+.venv/
 *.pyc
-kaggle_logs/
-kaggle-logs/
-temp_repo/
+*.mp4
+*.wav
+*.mp3
+*.jpg
+*.png
+*.vtt
+*.ass
 
-# track portable Python pipeline scripts & seed creator profiles while ignoring media, venvs, caches & large weights
-scratch/*
-!scratch/shorts-pipeline/
-scratch/shorts-pipeline/*
-!scratch/shorts-pipeline/scripts/
-!scratch/shorts-pipeline/channel_profiles.json
-scratch/shorts-pipeline/**/__pycache__/
-
-local_tools/*
-!local_tools/broll/
-local_tools/broll/*
-!local_tools/broll/*.py
-!local_tools/kokoro/
-local_tools/kokoro/*
-!local_tools/kokoro/*.py
-!local_tools/long_form/
-local_tools/long_form/*
-!local_tools/long_form/*.py
-!local_tools/subtitles/
-local_tools/subtitles/*
-!local_tools/subtitles/*.py
-!local_tools/youtube/
-local_tools/youtube/*
-!local_tools/youtube/*.py
-
-# local third-party skill drops (keep SIMPLYYTR studio skills tracked)
+# local third-party skill drops (keep .agent/state tracked)
 .agent/skills/*
-!.agent/skills/podcast-studio/
-!.agent/skills/shamani-squad-shorts/
-
-

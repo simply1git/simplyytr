@@ -4,7 +4,7 @@ services:
     container_name: simplyytr-postgres
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-simplyytr}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-simplyytr_cloud_change_me}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}
       POSTGRES_DB: ${POSTGRES_DB:-simplyytr_prod}
     volumes:
       - simplyytr_pgdata:/var/lib/postgresql/data
@@ -23,16 +23,13 @@ services:
     env_file:
       - .env
     environment:
-      DATABASE_URL: ${DATABASE_URL:-postgresql://simplyytr:simplyytr_cloud_change_me@postgres:5432/simplyytr_prod}
-      DIRECT_URL: ${DIRECT_URL:-postgresql://simplyytr:simplyytr_cloud_change_me@postgres:5432/simplyytr_prod}
-      PYTHON_BIN: /opt/venv/bin/python
+      DATA_DIR: /app/data
       PORT: 3000
     ports:
       - "3000:3000"
     volumes:
-      - simplyytr_storage:/app/storage
-      - simplyytr_pipeline:/app/scratch/shorts-pipeline
-      - simplyytr_whisper_cache:/root/.cache/huggingface
+      # Only mount mutable runtime data — NEVER mount over /app source code!
+      - simplyytr_data:/app/data
     depends_on:
       postgres:
         condition: service_healthy
@@ -46,14 +43,12 @@ services:
     env_file:
       - .env
     environment:
-      DATABASE_URL: ${DATABASE_URL:-postgresql://simplyytr:simplyytr_cloud_change_me@postgres:5432/simplyytr_prod}
-      DIRECT_URL: ${DIRECT_URL:-postgresql://simplyytr:simplyytr_cloud_change_me@postgres:5432/simplyytr_prod}
+      DATA_DIR: /app/data
       WORKER_API_URL: http://web:3000
       PYTHON_BIN: /opt/venv/bin/python
-    command: ["npm", "run", "daemon"]
+    command: ["npm", "run", "start:worker"]
     volumes:
-      - simplyytr_storage:/app/storage
-      - simplyytr_pipeline:/app/scratch/shorts-pipeline
+      - simplyytr_data:/app/data
       - simplyytr_whisper_cache:/root/.cache/huggingface
     depends_on:
       web:
@@ -62,6 +57,5 @@ services:
 
 volumes:
   simplyytr_pgdata:
-  simplyytr_storage:
-  simplyytr_pipeline:
+  simplyytr_data:
   simplyytr_whisper_cache:

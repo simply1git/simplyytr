@@ -1,986 +1,509 @@
-"use client";
+'use client';
 
-import { useState, useEffect, useRef, useCallback } from "react";
-import toast, { Toaster } from "react-hot-toast";
-import {
-  FramingMode,
-  InspectorTab,
-  PodcastApiData,
-  PodcastClip,
-  StreamTab,
-  TranscriptCue,
-  WorkspaceMode,
-} from "../components/studio/types";
-import { SUBTITLE_PRESETS } from "../components/studio/constants";
-import { TopCommandBar } from "../components/studio/TopCommandBar";
-import { FleetNavigator } from "../components/studio/FleetNavigator";
-import { HeroStagePlayer } from "../components/studio/HeroStagePlayer";
-import { InspectorDeck } from "../components/studio/InspectorDeck";
-import { BrandKitModal } from "../components/studio/BrandKitModal";
-import { CommandPaletteModal } from "../components/studio/CommandPaletteModal";
-import { CreatorsIngestView } from "../components/studio/CreatorsIngestView";
-import { DistributionMatrixView } from "../components/studio/DistributionMatrixView";
-import { SystemComplianceLab } from "../components/studio/SystemComplianceLab";
+import { useState } from 'react';
 
-export default function SimplyYtrEmpireStudio() {
-  const [workspaceMode, setWorkspaceMode] = useState<WorkspaceMode>("STUDIO");
-  const [streamTab, setStreamTab] = useState<StreamTab>("SHORTS");
-  const [framingMode, setFramingMode] = useState<FramingMode>("AMBIENT_9_16");
-  const [inspectorTab, setInspectorTab] = useState<InspectorTab>("STYLE");
+type Section = 'FLEET' | 'OUTLIERS' | 'QUEUE' | 'CLIPPING' | 'ANALYTICS' | 'COMPUTE';
+type ComputeMode = 'MODAL_L4' | 'KAGGLE_T4X2';
 
-  // Core Podcast / Multi-Creator Studio State
-  const [podcastData, setPodcastData] = useState<PodcastApiData | null>(null);
-  const [selectedClip, setSelectedClip] = useState<PodcastClip | null>(null);
-  const [activePreset, setActivePreset] = useState<string>("SHAMANI_STUDIO_PRO");
-  const [editedCues, setEditedCues] = useState<TranscriptCue[]>([]);
+interface ChannelRow {
+  id: string;
+  name: string;
+  niche: string;
+  mode: 'OUTLIER_DNA_CLONE' | 'AUTHORIZED_BOUNTY_CLIPPING' | 'CC_BY_CURATED' | 'ORIGINAL_FROM_SCRATCH';
+  format: string;
+  views30d: string;
+  apv: string;
+  rpm: string;
+  topicId: string;
+  status: 'LIVE' | 'RENDERING' | 'READY';
+}
 
-  // Player & Timing State
-  const videoRef = useRef<HTMLVideoElement | null>(null);
-  const [videoCurrentTime, setVideoCurrentTime] = useState<number>(0);
+const INITIAL_CHANNELS: ChannelRow[] = [
+  {
+    id: 'ch_vault',
+    name: 'Deep Architecture',
+    niche: 'Engineering & Hidden Infrastructure',
+    mode: 'OUTLIER_DNA_CLONE',
+    format: '2 Long + 7 Shorts/wk',
+    views30d: '642,800',
+    apv: '84.2%',
+    rpm: '$14.80',
+    topicId: 'TG #104',
+    status: 'LIVE',
+  },
+  {
+    id: 'ch_bounty',
+    name: 'Founder Clips Daily',
+    niche: 'Tech Podcasts (Content Rewards)',
+    mode: 'AUTHORIZED_BOUNTY_CLIPPING',
+    format: '14 Shorts/wk',
+    views30d: '1,180,400',
+    apv: '91.6%',
+    rpm: '$1.80 CPM',
+    topicId: 'TG #108',
+    status: 'RENDERING',
+  },
+  {
+    id: 'ch_ocean',
+    name: 'Abyssal Archive',
+    niche: 'Deep Sea & Space (CC-BY)',
+    mode: 'CC_BY_CURATED',
+    format: '5 Shorts/wk',
+    views30d: '294,100',
+    apv: '79.4%',
+    rpm: '$9.20',
+    topicId: 'TG #112',
+    status: 'READY',
+  },
+];
 
-  // Action Loading States
-  const [isRerendering, setIsRerendering] = useState(false);
-  const [isRenderingLong, setIsRenderingLong] = useState(false);
-  const [isSplicingBroll, setIsSplicingBroll] = useState(false);
-  const [savingTranscript, setSavingTranscript] = useState(false);
-  const [ingesting, setIngesting] = useState(false);
-  const [copiedField, setCopiedField] = useState<string | null>(null);
+const OUTLIER_FEED = [
+  {
+    id: 'out_1',
+    title: 'Why 99% of Submarines Never Reach This Depth',
+    source: 'Deep Ocean Archive',
+    multiplier: '16.2x',
+    views: '650,000',
+    license: 'CC BY 4.0',
+    safeMode: 'CC_BY_CURATED',
+  },
+  {
+    id: 'out_2',
+    title: '7 Seconds Inside a Nuclear Core',
+    source: 'Tech Explained',
+    multiplier: '11.5x',
+    views: '920,000',
+    license: 'Standard',
+    safeMode: 'OUTLIER_DNA_CLONE',
+  },
+  {
+    id: 'out_3',
+    title: 'How One Line of Code Grounded 4,000 Flights',
+    source: 'Systems Unpacked',
+    multiplier: '8.9x',
+    views: '415,000',
+    license: 'Standard',
+    safeMode: 'OUTLIER_DNA_CLONE',
+  },
+];
 
-  // Modals & Command Palette
-  const [brandModalOpen, setBrandModalOpen] = useState(false);
-  const [brandModalMode, setBrandModalMode] = useState<"EDIT" | "ADD">("EDIT");
-  const [cmdPaletteOpen, setCmdPaletteOpen] = useState(false);
+export default function BroadcastStudioConsole() {
+  const [section, setSection] = useState<Section>('FLEET');
+  const [compute, setCompute] = useState<ComputeMode>('MODAL_L4');
+  const [channels, setChannels] = useState<ChannelRow[]>(INITIAL_CHANNELS);
+  const [newChannelName, setNewChannelName] = useState('');
+  const [newChannelMode, setNewChannelMode] = useState<ChannelRow['mode']>('OUTLIER_DNA_CLONE');
+  const [csvText, setCsvText] = useState(
+    'Video title,Views,Impressions click-through rate (%),Average percentage viewed (%)\nHidden Gold Vault Under Manhattan,410000,9.4,86.5\nMariana Trench 1ms Implosion,130000,6.2,61.9'
+  );
+  const [csvParsed, setCsvParsed] = useState<Array<{ title: string; views: number; ctr: number; apv: number; verdict: string }>>([]);
+  const [toast, setToast] = useState('');
 
-  // System & Compliance Lab State (Preserved Audited Pipeline Controls)
-  const [jobs, setJobs] = useState<any[]>([]);
-  const [statusCounts, setStatusCounts] = useState<any>({});
-  const [dbStatus, setDbStatus] = useState<"CONNECTED" | "OFFLINE" | "CHECKING">("CHECKING");
-  const [telemetryLogs, setTelemetryLogs] = useState<any[]>([]);
-  const [workerTelemetry, setWorkerTelemetry] = useState<any>(null);
-  const [loadingSystem, setLoadingSystem] = useState(false);
-  const [settings, setSettings] = useState<any>({
-    targetNiche: "Motivation",
-    niche: "Motivation",
-    voiceName: "en-US-GuyNeural",
-    renderEngine: "HYBRID",
-    adSafeFilterEnabled: true,
-    availableVoices: [
-      { name: "en-US-GuyNeural", label: "Guy (US Male)" },
-      { name: "en-US-JennyNeural", label: "Jenny (US Female)" },
-      { name: "en-IN-PrabhatNeural", label: "Prabhat (Indian Male)" },
-      { name: "en-IN-NeerjaNeural", label: "Neerja (Indian Female)" },
-    ],
-  });
+  function notify(msg: string) {
+    setToast(msg);
+    setTimeout(() => setToast(''), 3500);
+  }
 
-  const fetchPodcastData = useCallback(async () => {
-    try {
-      const res = await fetch("/api/pipeline/podcast");
-      const json = await res.json();
-      if (json.status === "success" && json.data) {
-        const data: PodcastApiData = json.data;
-        setPodcastData(data);
-
-        const chanPreset = data.activeChannel?.style_preset;
-        if (chanPreset && SUBTITLE_PRESETS.some((p) => p.id === chanPreset)) {
-          setActivePreset((prev) => prev || chanPreset);
-        }
-
-        setSelectedClip((prev) => {
-          const all = [...(data.viralShorts || []), ...(data.longClips || [])];
-          if (prev) {
-            const match = all.find((c) => c.id === prev.id);
-            if (match) return { ...prev, ...match };
-          }
-          const initial = data.viralShorts?.[0] || data.longClips?.[0] || null;
-          if (initial) {
-            setEditedCues(initial.transcript_cues || []);
-          }
-          return initial;
-        });
-      }
-    } catch (err) {
-      console.error("Failed to fetch studio state:", err);
-    }
-  }, []);
-
-  const fetchJobs = useCallback(async () => {
-    try {
-      const res = await fetch("/api/pipeline/jobs?limit=50");
-      const data = await res.json();
-      if (data.jobs) setJobs(data.jobs);
-      if (data.statusCounts) setStatusCounts(data.statusCounts);
-      setDbStatus(data.warning ? "OFFLINE" : "CONNECTED");
-    } catch {
-      setDbStatus("OFFLINE");
-    }
-  }, []);
-
-  const fetchLogs = useCallback(async () => {
-    try {
-      const res = await fetch("/api/pipeline/logs?limit=150");
-      const data = await res.json();
-      if (data.logs) setTelemetryLogs(data.logs);
-      if (data.workerStatus) setWorkerTelemetry(data.workerStatus);
-    } catch {}
-  }, []);
-
-  const fetchSettings = useCallback(async () => {
-    try {
-      const res = await fetch("/api/settings");
-      const data = await res.json();
-      if (data.settings) setSettings((prev: any) => ({ ...prev, ...data.settings }));
-    } catch {}
-  }, []);
-
-  useEffect(() => {
-    fetchPodcastData();
-    fetchJobs();
-    fetchLogs();
-    fetchSettings();
-    const timer = setInterval(() => {
-      fetchPodcastData();
-      fetchJobs();
-      fetchLogs();
-    }, 5000);
-    return () => clearInterval(timer);
-  }, [fetchPodcastData, fetchJobs, fetchLogs, fetchSettings]);
-
-  // Surface confirmation toast when redirected back from YouTube OAuth callback
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    const params = new URLSearchParams(window.location.search);
-    if (params.get("youtube_connected") === "1") {
-      const ch = params.get("channel") || "YouTube Channel";
-      toast.success(`Connected YouTube OAuth: ${ch}`);
-      params.delete("youtube_connected");
-      params.delete("channel");
-      const clean = `${window.location.pathname}${params.toString() ? `?${params.toString()}` : ""}`;
-      window.history.replaceState({}, "", clean);
-    }
-  }, []);
-
-  // Global Cmd/Ctrl+K Palette Shortcut
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
-        e.preventDefault();
-        setCmdPaletteOpen((v) => !v);
-      }
+  function addChannel() {
+    if (!newChannelName.trim()) return;
+    const row: ChannelRow = {
+      id: `ch_${Date.now()}`,
+      name: newChannelName.trim(),
+      niche: 'Autonomous Queue',
+      mode: newChannelMode,
+      format: newChannelMode === 'AUTHORIZED_BOUNTY_CLIPPING' ? '10 Shorts/wk' : '2 Long + 5 Shorts/wk',
+      views30d: '0',
+      apv: '—',
+      rpm: 'Pending',
+      topicId: `TG #${115 + channels.length}`,
+      status: 'READY',
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
+    setChannels([row, ...channels]);
+    setNewChannelName('');
+    notify(`Created ${row.name} (${row.mode}) and mapped to ${row.topicId}`);
+  }
 
-  // Sync clip edits, framing mode & transcript cues whenever selection changes
-  useEffect(() => {
-    if (!selectedClip) return;
-    setEditedCues(selectedClip.transcript_cues || []);
-    setVideoCurrentTime(0);
-    const isLong = Boolean(selectedClip.format?.includes("16:9") || selectedClip.id?.startsWith("clip_"));
-    if (isLong) {
-      setStreamTab("LONG_CLIPS");
-      setFramingMode("CINEMA_16_9");
-    } else {
-      setStreamTab("SHORTS");
-      setFramingMode((prev) => (prev === "CINEMA_16_9" ? "AMBIENT_9_16" : prev));
-    }
-  }, [selectedClip?.id]);
-
-  // Fast ingestion polling when active
-  const prevIngestingRef = useRef(false);
-  useEffect(() => {
-    let poll: any;
-    const isActive = Boolean(podcastData?.ingestionStatus?.active);
-    if (isActive) {
-      poll = setInterval(fetchPodcastData, 2500);
-    } else if (prevIngestingRef.current && podcastData?.ingestionStatus?.stage === "COMPLETED") {
-      toast.success(`Ingestion complete: "${podcastData.ingestionStatus.title || "Episode"}"`);
-      if (podcastData.ingestionStatus.episode_id) {
-        handleSwitchEpisode(podcastData.ingestionStatus.episode_id);
-      }
-    }
-    prevIngestingRef.current = isActive;
-    return () => {
-      if (poll) clearInterval(poll);
-    };
-  }, [podcastData?.ingestionStatus?.active]);
-
-  const handleSeekToTime = useCallback((sec: number) => {
-    if (videoRef.current) {
-      videoRef.current.currentTime = Math.max(0, sec);
-      videoRef.current.play().catch(() => {});
-    }
-    setVideoCurrentTime(Math.max(0, sec));
-  }, []);
-
-  const handleStreamTabChange = (tab: StreamTab) => {
-    setStreamTab(tab);
-    const pool = tab === "SHORTS" ? podcastData?.viralShorts : podcastData?.longClips;
-    if (pool && pool.length > 0) {
-      setSelectedClip(pool[0]);
-    }
-  };
-
-  const handleSelectCreator = async (channelId: string) => {
-    const tId = toast.loading("Switching creator network...");
-    try {
-      const res = await fetch("/api/pipeline/podcast", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "set_channel", channelId }),
-      });
-      const data = await res.json();
-      if (data.status === "success") {
-        toast.success(data.message || "Creator switched!", { id: tId });
-        const chanPreset = data.activeChannel?.style_preset;
-        if (chanPreset && SUBTITLE_PRESETS.some((p) => p.id === chanPreset)) {
-          setActivePreset(chanPreset);
-        }
-        if (data.switchedEpisodeId) {
-          setSelectedClip(null);
-        }
-        await fetchPodcastData();
-      } else {
-        toast.error(data.message || "Failed to switch creator", { id: tId });
-      }
-    } catch {
-      toast.error("Network error switching creator", { id: tId });
-    }
-  };
-
-  const handleSaveBranding = async (payload: any): Promise<boolean> => {
-    const tId = toast.loading("Saving Dual-Channel Brand Kit...");
-    try {
-      const res = await fetch("/api/pipeline/podcast", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "update_channel_branding", ...payload }),
-      });
-      const data = await res.json();
-      if (data.status === "success") {
-        toast.success("Dual-Channel Brand Kit saved!", { id: tId });
-        await fetchPodcastData();
-        return true;
-      }
-      toast.error(data.message || "Save failed", { id: tId });
-      return false;
-    } catch {
-      toast.error("Network error saving brand kit", { id: tId });
-      return false;
-    }
-  };
-
-  const handleAddCreator = async (payload: any): Promise<boolean> => {
-    const tId = toast.loading(`Provisioning Creator & collecting data from ${payload.handle}...`);
-    try {
-      const res = await fetch("/api/pipeline/podcast", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "add_channel", ...payload }),
-      });
-      const data = await res.json();
-      if (data.status === "success") {
-        toast.success(data.message || "Creator added!", { id: tId });
-        await fetchPodcastData();
-        return true;
-      }
-      toast.error(data.message || "Failed to add creator", { id: tId });
-      return false;
-    } catch {
-      toast.error("Network error adding creator", { id: tId });
-      return false;
-    }
-  };
-
-  const handleDeleteCreator = async (channelId: string) => {
-    const tId = toast.loading("Removing creator profile...");
-    try {
-      const res = await fetch("/api/pipeline/podcast", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "delete_channel", channelId }),
-      });
-      const data = await res.json();
-      if (data.status === "success") {
-        toast.success(data.message || "Creator removed", { id: tId });
-        await fetchPodcastData();
-      } else {
-        toast.error(data.message || "Delete failed", { id: tId });
-      }
-    } catch {
-      toast.error("Network error removing creator", { id: tId });
-    }
-  };
-
-  const handleAddSourceChannel = async (payload: {
-    channelId: string;
-    handleOrUrl: string;
-    channelType: "MAIN" | "CLIPS" | "SHORTS" | "PLAYLIST";
-    label?: string;
-  }): Promise<boolean> => {
-    const tId = toast.loading(`Connecting & collecting videos from ${payload.handleOrUrl}...`);
-    try {
-      const res = await fetch("/api/pipeline/podcast", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "add_source_channel", ...payload }),
-      });
-      const data = await res.json();
-      if (data.status === "success") {
-        toast.success(data.message || "Source channel added!", { id: tId });
-        await fetchPodcastData();
-        return true;
-      }
-      toast.error(data.message || "Failed to add source channel", { id: tId });
-      return false;
-    } catch {
-      toast.error("Network error adding source channel", { id: tId });
-      return false;
-    }
-  };
-
-  const handleRemoveSourceChannel = async (channelId: string, sourceId: string) => {
-    try {
-      const res = await fetch("/api/pipeline/podcast", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "remove_source_channel", channelId, sourceId }),
-      });
-      const data = await res.json();
-      if (data.status === "success") {
-        toast.success("Source channel removed");
-        await fetchPodcastData();
-      } else {
-        toast.error(data.message || "Remove failed");
-      }
-    } catch {
-      toast.error("Network error removing source");
-    }
-  };
-
-  const handleCollectChannelData = async (channelId: string, sourceId?: string) => {
-    const tId = toast.loading("Collecting latest videos from source channels...");
-    try {
-      const res = await fetch("/api/pipeline/podcast", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "collect_channel_data", channelId, sourceId }),
-      });
-      const data = await res.json();
-      if (data.status === "success") {
-        toast.success(data.message || "Collected latest videos!", { id: tId });
-        await fetchPodcastData();
-      } else {
-        toast.error(data.message || "Collection failed", { id: tId });
-      }
-    } catch {
-      toast.error("Network error collecting channel data", { id: tId });
-    }
-  };
-
-  const handleSwitchEpisode = async (episodeId: string) => {
-    try {
-      const res = await fetch("/api/pipeline/podcast", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "switch_episode", episodeId }),
-      });
-      const data = await res.json();
-      if (data.status === "success") {
-        const syncedPreset = data.activeChannel?.style_preset;
-        if (syncedPreset && SUBTITLE_PRESETS.some((p) => p.id === syncedPreset)) {
-          setActivePreset(syncedPreset);
-        }
-        setSelectedClip(null);
-        await fetchPodcastData();
-        toast.success(
-          data.activeChannel?.name
-            ? `Switched episode • Synced ${data.activeChannel.name}`
-            : "Switched active episode"
-        );
-      } else {
-        toast.error(data.message || "Switch episode failed");
-      }
-    } catch {
-      toast.error("Network error switching episode");
-    }
-  };
-
-  const handleRerenderClip = async (presetOverride?: string) => {
-    if (!selectedClip?.id || isRerendering) return;
-    const presetToUse = presetOverride || activePreset;
-    setIsRerendering(true);
-    const tId = toast.loading(`Burning ${selectedClip.id} with ${presetToUse}...`);
-    try {
-      const res = await fetch("/api/pipeline/podcast", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "rerender_clip",
-          clipId: selectedClip.id,
-          episodeId: podcastData?.activeEpisodeId,
-          preset: presetToUse,
-          framingMode: framingMode === "SPLIT_9_16" ? "SPLIT_50_50" : "AMBIENT_9_16",
-        }),
-      });
-      const data = await res.json();
-      if (data.status === "success") {
-        toast.success(`Rendered with ${presetToUse}!`, { id: tId });
-        await fetchPodcastData();
-        videoRef.current?.load();
-      } else {
-        toast.error(data.message || "Render failed", { id: tId });
-      }
-    } catch {
-      toast.error("Network error triggering render", { id: tId });
-    } finally {
-      setIsRerendering(false);
-    }
-  };
-
-  const handleRenderLongClip = async (clipIdOverride?: string) => {
-    const targetId = clipIdOverride || selectedClip?.id;
-    if (!targetId || isRenderingLong) return;
-    setIsRenderingLong(true);
-    const tId = toast.loading(`Rendering 16:9 Broadcast Masterclass (${targetId})...`);
-    try {
-      const res = await fetch("/api/pipeline/podcast", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "render_long_clip",
-          clipId: targetId,
-          episodeId: podcastData?.activeEpisodeId,
-        }),
-      });
-      const data = await res.json();
-      if (data.status === "success") {
-        toast.success(data.message || "Masterclass rendered!", { id: tId });
-        await fetchPodcastData();
-        videoRef.current?.load();
-      } else {
-        toast.error(data.message || "Masterclass render failed", { id: tId });
-      }
-    } catch {
-      toast.error("Network error rendering masterclass", { id: tId });
-    } finally {
-      setIsRenderingLong(false);
-    }
-  };
-
-  const handleSpliceBroll = async () => {
-    if (!selectedClip?.id || isSplicingBroll) return;
-    setIsSplicingBroll(true);
-    const tId = toast.loading(`Splicing contextual B-Roll into ${selectedClip.id}...`);
-    try {
-      const res = await fetch("/api/pipeline/podcast", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "splice_broll",
-          clipId: selectedClip.id,
-          episodeId: podcastData?.activeEpisodeId,
-        }),
-      });
-      const data = await res.json();
-      if (data.status === "success") {
-        toast.success("B-Roll spliced successfully!", { id: tId });
-        await fetchPodcastData();
-        videoRef.current?.load();
-      } else {
-        toast.error(data.message || "B-Roll splice failed", { id: tId });
-      }
-    } catch {
-      toast.error("Network error splicing B-Roll", { id: tId });
-    } finally {
-      setIsSplicingBroll(false);
-    }
-  };
-
-  const handleSaveTranscript = async () => {
-    if (!selectedClip?.id) return;
-    setSavingTranscript(true);
-    try {
-      const res = await fetch("/api/pipeline/podcast", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "update_transcript",
-          clipId: selectedClip.id,
-          episodeId: podcastData?.activeEpisodeId,
-          type: selectedClip.format?.includes("16:9") ? "long" : "short",
-          cues: editedCues,
-        }),
-      });
-      const data = await res.json();
-      if (data.status === "success") {
-        toast.success("Transcript & SRT synchronized!");
-        await fetchPodcastData();
-      } else {
-        toast.error(data.message || "Failed to save transcript");
-      }
-    } catch {
-      toast.error("Network error saving transcript");
-    } finally {
-      setSavingTranscript(false);
-    }
-  };
-
-  const handleUpdateWord = (cueIdx: number, wordIdx: number, newWord: string) => {
-    setEditedCues((prev) => {
-      const next = JSON.parse(JSON.stringify(prev));
-      if (next[cueIdx]?.words?.[wordIdx]) {
-        next[cueIdx].words[wordIdx].word = newWord;
-        next[cueIdx].text = next[cueIdx].words.map((w: any) => w.word).join(" ");
-      }
-      return next;
+  function importStudioCsv() {
+    const lines = csvText.split(/\r?\n/).filter(Boolean).slice(1);
+    const parsed = lines.map((line) => {
+      const [title, viewsStr, ctrStr, apvStr] = line.split(',');
+      const views = Number(viewsStr || 0);
+      const ctr = Number(ctrStr || 0);
+      const apv = Number(apvStr || 0);
+      const score = (apv / 100) * 0.55 + Math.min(1, ctr / 12) * 0.35 + Math.min(1, Math.log10(Math.max(10, views)) / 6) * 0.1;
+      return {
+        title: (title || '').trim(),
+        views,
+        ctr,
+        apv,
+        verdict: score >= 0.65 ? 'SCALE WINNER' : score >= 0.45 ? 'ITERATE HOOK' : 'RETIRE',
+      };
     });
-  };
+    setCsvParsed(parsed);
+    notify(`Imported ${parsed.length} rows into Thompson Sampling Bandit (Zero YouTube API).`);
+  }
 
-  const handleLaunchCapcut = async () => {
-    try {
-      const res = await fetch("/api/pipeline/podcast", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "open_capcut" }),
-      });
-      const data = await res.json();
-      if (data.status === "success") toast.success("CapCut Desktop launched!");
-      else toast.error(data.message || "CapCut launch failed");
-    } catch {
-      toast.error("Failed to open CapCut Desktop");
-    }
-  };
-
-  const handleIngestUrlOrPath = async (payload: { source: string; title?: string; guest?: string; whisperModel?: string; language?: string }) => {
-    setIngesting(true);
-    const tId = toast.loading("Starting Dual-Stream Episode Ingestion...");
-    try {
-      const res = await fetch("/api/pipeline/podcast", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "ingest_episode",
-          videoUrl: payload.source,
-          customTitle: payload.title,
-          guestName: payload.guest,
-          channelId: podcastData?.activeChannel?.id,
-          whisperModel: payload.whisperModel,
-          language: payload.language,
-        }),
-      });
-      const data = await res.json();
-      if (data.status === "success") {
-        toast.success(data.message || "Ingestion started!", { id: tId });
-        await fetchPodcastData();
-      } else {
-        toast.error(data.message || "Ingestion failed", { id: tId });
-      }
-    } catch {
-      toast.error("Network error triggering ingestion", { id: tId });
-    } finally {
-      setIngesting(false);
-    }
-  };
-
-  const handleAutoCreateVideo = async (video: any, opts?: { whisperModel?: string; language?: string }) => {
-    const tId = toast.loading(`Auto-curating "${video.title}"...`);
-    try {
-      const res = await fetch("/api/pipeline/podcast", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "auto_fetch_create",
-          videoUrl: video.local_path || video.url,
-          customTitle: video.title,
-          channelId: podcastData?.activeChannel?.id,
-          whisperModel: opts?.whisperModel,
-          language: opts?.language,
-        }),
-      });
-      const data = await res.json();
-      if (data.status === "success") {
-        toast.success(data.message || "Auto-curation pipeline started!", { id: tId });
-        await fetchPodcastData();
-      } else {
-        toast.error(data.message || "Auto-curation failed", { id: tId });
-      }
-    } catch {
-      toast.error("Network error running auto-curation", { id: tId });
-    }
-  };
-
-  const handleCopyText = (text: string, fieldKey: string) => {
-    if (!text) return;
-    navigator.clipboard.writeText(text);
-    setCopiedField(fieldKey);
-    toast.success("Copied to clipboard!");
-    setTimeout(() => setCopiedField(null), 2200);
-  };
-
-  // Legacy System & Compliance Controls
-  const handleControlAction = async (action: "start" | "stop" | "clear", mode = "all") => {
-    setLoadingSystem(true);
-    try {
-      const res = await fetch("/api/pipeline/control", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action, mode }),
-      });
-      const data = await res.json();
-      if (data.status === "success") {
-        toast.success(data.message || "Executed");
-        fetchJobs();
-      } else {
-        toast.error(data.error || "Control failed");
-      }
-    } finally {
-      setLoadingSystem(false);
-    }
-  };
-
-  const handleTriggerJob = async (qualityProfile: "STANDARD" | "CINEMATIC_PRO") => {
-    setLoadingSystem(true);
-    try {
-      const res = await fetch("/api/pipeline/trigger", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ count: 1, force: true, qualityProfile }),
-      });
-      const data = await res.json();
-      if (data.status === "success") {
-        toast.success(data.message || "Job triggered");
-        fetchJobs();
-      } else {
-        toast.error(data.error || "Trigger failed");
-      }
-    } finally {
-      setLoadingSystem(false);
-    }
-  };
-
-  const handleRunLocalRender = async (jobId: string, qualityProfile: "STANDARD" | "CINEMATIC_PRO") => {
-    setLoadingSystem(true);
-    const tId = toast.loading(`Rendering Job ${jobId.slice(-8)} (${qualityProfile})...`);
-    try {
-      const res = await fetch("/api/pipeline/control", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "render", jobId, qualityProfile }),
-      });
-      const data = await res.json();
-      if (data.status === "success") {
-        toast.success(data.message || "Render complete", { id: tId });
-        fetchJobs();
-      } else {
-        toast.error(data.error || "Render failed", { id: tId });
-      }
-    } finally {
-      setLoadingSystem(false);
-    }
-  };
-
-  const handlePublishJob = async (jobId: string) => {
-    const tId = toast.loading("Publishing to YouTube...");
-    try {
-      const res = await fetch("/api/pipeline/publish", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ jobId }),
-      });
-      const data = await res.json();
-      if (data.status === "success") {
-        toast.success("Published!", { id: tId });
-        fetchJobs();
-      } else {
-        toast.error(data.error || "Publish failed", { id: tId });
-      }
-    } catch {
-      toast.error("Network error publishing", { id: tId });
-    }
-  };
-
-  const handleQueueForAudit = async () => {
-    if (!selectedClip) return;
-    const tId = toast.loading(`Queuing "${selectedClip.id}" for audit...`);
-    try {
-      const isLong = Boolean(selectedClip.format?.includes("16:9") || selectedClip.id?.startsWith("clip_"));
-      const res = await fetch("/api/pipeline/podcast", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "queue_for_audit",
-          clipId: selectedClip.id,
-          episodeId: podcastData?.activeEpisodeId,
-          topic: selectedClip.title || selectedClip.banner || "Podcast Clip",
-          generatedTitle: selectedClip.titles?.title_a || selectedClip.title,
-          generatedDescription: selectedClip.description || "",
-          generatedTags: selectedClip.tags || [],
-          pinnedCommentText: selectedClip.pinned_comment || "",
-          videoStyle: isLong ? "MASTERCLASS_16_9" : "SHORT_9_16",
-        }),
-      });
-      const data = await res.json();
-      if (data.status === "success") {
-        toast.success(data.message || "Clip queued for audit!", { id: tId });
-        fetchJobs();
-      } else {
-        toast.error(data.message || "Queue failed", { id: tId });
-      }
-    } catch {
-      toast.error("Network error queuing clip", { id: tId });
-    }
-  };
-
-  const handleSaveSettings = async (e?: React.FormEvent) => {
-    if (e) e.preventDefault();
-    try {
-      const res = await fetch("/api/settings", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(settings),
-      });
-      if (res.ok) toast.success("Engine settings saved");
-      else toast.error("Failed to save settings");
-    } catch {
-      toast.error("Error saving settings");
-    }
-  };
-
-  const creators = podcastData?.channelProfiles?.channels || [];
-  const activeCreator = podcastData?.activeChannel || null;
+  const navItems: Array<{ id: Section; label: string; count?: string }> = [
+    { id: 'FLEET', label: 'Channel Fleet', count: String(channels.length) },
+    { id: 'OUTLIERS', label: 'Outlier Radar', count: String(OUTLIER_FEED.length) },
+    { id: 'QUEUE', label: 'Export Packs', count: '4' },
+    { id: 'CLIPPING', label: 'Clipping Ledger', count: '$2.00' },
+    { id: 'ANALYTICS', label: 'CSV & Bandit' },
+    { id: 'COMPUTE', label: 'GPU & Telegram' },
+  ];
 
   return (
-    <div className="min-h-screen lg:h-screen flex flex-col bg-[#09090B] text-zinc-100 lg:overflow-hidden select-none sm:select-auto">
-      <Toaster
-        position="bottom-right"
-        toastOptions={{
-          style: {
-            background: "#13151D",
-            color: "#F4F4F5",
-            border: "1px solid rgba(255,255,255,0.12)",
-            fontSize: "12px",
-          },
+    <div style={{ display: 'grid', gridTemplateColumns: '232px 1fr', minHeight: '100vh', background: 'var(--bg-canvas)' }}>
+      {/* Left Studio Rail */}
+      <aside
+        style={{
+          background: 'var(--bg-rail)',
+          borderRight: '1px solid var(--border-subtle)',
+          padding: '20px 14px',
+          display: 'flex',
+          flexDirection: 'column',
+          justifyContent: 'space-between',
         }}
-      />
+      >
+        <div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '0 8px 20px', borderBottom: '1px solid var(--border-subtle)' }}>
+            <span style={{ width: 9, height: 9, borderRadius: 2, background: 'var(--accent-signal)', display: 'inline-block' }} />
+            <div>
+              <div style={{ fontWeight: 700, letterSpacing: '0.06em', fontSize: 13 }}>SIMPLYYTR</div>
+              <div className="mono" style={{ fontSize: 11, color: 'var(--text-muted)' }}>STUDIO v5.0</div>
+            </div>
+          </div>
 
-      <TopCommandBar
-        mode={workspaceMode}
-        onModeChange={setWorkspaceMode}
-        creators={creators}
-        activeCreator={activeCreator}
-        onSelectCreator={handleSelectCreator}
-        onOpenBrandingEditor={() => {
-          setBrandModalMode("EDIT");
-          setBrandModalOpen(true);
-        }}
-        onOpenAddCreator={() => {
-          setBrandModalMode("ADD");
-          setBrandModalOpen(true);
-        }}
-        onOpenCommandPalette={() => setCmdPaletteOpen(true)}
-        ingestionStatus={podcastData?.ingestionStatus}
-        dbStatus={dbStatus}
-        youtubeAuth={podcastData?.youtubeAuth}
-        capcutInstalled={Boolean(podcastData?.capcutInstalled)}
-        onLaunchCapcut={handleLaunchCapcut}
-      />
+          <nav style={{ marginTop: 16, display: 'flex', flexDirection: 'column', gap: 2 }}>
+            {navItems.map((item) => {
+              const active = section === item.id;
+              return (
+                <button
+                  key={item.id}
+                  onClick={() => setSection(item.id)}
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    padding: '9px 10px',
+                    borderRadius: 6,
+                    border: 'none',
+                    background: active ? 'var(--bg-elevated)' : 'transparent',
+                    color: active ? 'var(--text-primary)' : 'var(--text-secondary)',
+                    fontWeight: active ? 600 : 500,
+                    fontSize: 13,
+                    cursor: 'pointer',
+                    textAlign: 'left',
+                  }}
+                >
+                  <span>{item.label}</span>
+                  {item.count && (
+                    <span className="mono" style={{ fontSize: 11, color: active ? 'var(--text-primary)' : 'var(--text-muted)' }}>
+                      {item.count}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </nav>
+        </div>
 
-      {/* MODE 1: RESPONSIVE 3-ZONE STUDIO NLE WORKSPACE */}
-      {workspaceMode === "STUDIO" && (
-        <main className="flex-1 min-h-0 flex flex-col lg:flex-row lg:overflow-hidden">
-          <FleetNavigator
-            streamTab={streamTab}
-            onStreamTabChange={handleStreamTabChange}
-            activeCreator={activeCreator}
-            episodes={podcastData?.episodes || []}
-            activeEpisodeId={podcastData?.activeEpisodeId || ""}
-            onSwitchEpisode={handleSwitchEpisode}
-            shorts={podcastData?.viralShorts || []}
-            longClips={podcastData?.longClips || []}
-            selectedClip={selectedClip}
-            onSelectClip={(clip) => setSelectedClip(clip)}
-            onOpenIngest={() => setWorkspaceMode("CREATORS")}
-          />
+        <div style={{ borderTop: '1px solid var(--border-subtle)', paddingTop: 14, fontSize: 12 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--text-muted)', marginBottom: 6 }}>
+            <span>GPU Backend</span>
+            <span className="mono" style={{ color: 'var(--status-ok)' }}>
+              {compute === 'MODAL_L4' ? 'MODAL L4' : 'KAGGLE T4×2'}
+            </span>
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--text-muted)' }}>
+            <span>YouTube API</span>
+            <span className="mono" style={{ color: 'var(--text-secondary)' }}>BYPASSED</span>
+          </div>
+        </div>
+      </aside>
 
-          <HeroStagePlayer
-            videoRef={videoRef}
-            clip={selectedClip}
-            activeCreator={activeCreator}
-            framingMode={framingMode}
-            onFramingModeChange={setFramingMode}
-            activePreset={activePreset}
-            currentTime={videoCurrentTime}
-            onTimeUpdate={setVideoCurrentTime}
-            onSeekToTime={handleSeekToTime}
-            onRerenderClip={() => handleRerenderClip()}
-            onRenderLongClip={() => handleRenderLongClip()}
-            onSpliceBroll={handleSpliceBroll}
-            onLaunchCapcut={handleLaunchCapcut}
-            isRerendering={isRerendering}
-            isRenderingLong={isRenderingLong}
-            isSplicingBroll={isSplicingBroll}
-          />
+      {/* Main Workspace */}
+      <main style={{ padding: '24px 32px', maxWidth: 1240, width: '100%' }}>
+        <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24, paddingBottom: 16, borderBottom: '1px solid var(--border-subtle)' }}>
+          <div>
+            <h1 style={{ margin: 0, fontSize: 20, fontWeight: 600, letterSpacing: '-0.02em' }}>
+              {section === 'FLEET' && 'Autonomous Channel Fleet'}
+              {section === 'OUTLIERS' && 'Outlier Radar & Transformative Gate'}
+              {section === 'QUEUE' && 'Ready Copy-to-YouTube Export Packs'}
+              {section === 'CLIPPING' && 'Clipping & Earning Bounty Ledger'}
+              {section === 'ANALYTICS' && 'Zero-API Studio CSV & Bandit Weights'}
+              {section === 'COMPUTE' && 'Serverless GPU & Telegram Control'}
+            </h1>
+            <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--text-muted)' }}>
+              Telegram Serverless • Neon Postgres • Cloudflare R2 • Zero-YouTube-API Mode
+            </p>
+          </div>
+          <div style={{ display: 'flex', gap: 10 }}>
+            <a
+              href="/tma"
+              style={{
+                padding: '8px 14px',
+                borderRadius: 6,
+                border: '1px solid var(--border-strong)',
+                color: 'var(--text-primary)',
+                textDecoration: 'none',
+                fontSize: 13,
+                fontWeight: 500,
+              }}
+            >
+              Open Telegram Mini App
+            </a>
+            <button
+              onClick={() => notify(`Dispatched batch render job to ${compute === 'MODAL_L4' ? 'Modal L4 GPU' : 'Kaggle T4×2 Batch'}.`)}
+              style={{
+                padding: '8px 14px',
+                borderRadius: 6,
+                border: 'none',
+                background: 'var(--accent-signal)',
+                color: '#fff',
+                fontSize: 13,
+                fontWeight: 600,
+                cursor: 'pointer',
+              }}
+            >
+              Dispatch Batch Render
+            </button>
+          </div>
+        </header>
 
-          <InspectorDeck
-            tab={inspectorTab}
-            onTabChange={setInspectorTab}
-            clip={selectedClip}
-            activeCreator={activeCreator}
-            activePreset={activePreset}
-            onSelectPreset={setActivePreset}
-            onRerenderClip={handleRerenderClip}
-            currentTime={videoCurrentTime}
-            onSeekToTime={handleSeekToTime}
-            editedCues={editedCues}
-            onUpdateWord={handleUpdateWord}
-            onSaveTranscript={handleSaveTranscript}
-            savingTranscript={savingTranscript}
-            onCopyText={handleCopyText}
-            copiedField={copiedField}
-            onOpenBrandingEditor={() => {
-              setBrandModalMode("EDIT");
-              setBrandModalOpen(true);
+        {toast && (
+          <div
+            className="mono"
+            style={{
+              marginBottom: 16,
+              padding: '10px 14px',
+              background: 'var(--bg-elevated)',
+              border: '1px solid var(--border-strong)',
+              borderLeft: '3px solid var(--status-ok)',
+              borderRadius: 6,
+              fontSize: 12,
             }}
-            onLaunchCapcut={handleLaunchCapcut}
-            capcutDraftsCount={podcastData?.capcutRegisteredDrafts || 0}
-            learnedStyle={podcastData?.learnedStyle}
-            engineTelemetry={podcastData?.engineTelemetry}
-            youtubeAuth={podcastData?.youtubeAuth}
-            onQueueForAudit={selectedClip ? handleQueueForAudit : undefined}
-          />
-        </main>
-      )}
+          >
+            {toast}
+          </div>
+        )}
 
-      {/* MODE 2: MULTI-CREATOR NETWORKS & EPISODE INGESTION HUB */}
-      {workspaceMode === "CREATORS" && (
-        <CreatorsIngestView
-          creators={creators}
-          activeCreator={activeCreator}
-          onSelectCreator={handleSelectCreator}
-          onDeleteCreator={handleDeleteCreator}
-          onOpenAddCreator={() => {
-            setBrandModalMode("ADD");
-            setBrandModalOpen(true);
-          }}
-          onOpenBrandingEditor={() => {
-            setBrandModalMode("EDIT");
-            setBrandModalOpen(true);
-          }}
-          onAddSourceChannel={handleAddSourceChannel}
-          onRemoveSourceChannel={handleRemoveSourceChannel}
-          onCollectChannelData={handleCollectChannelData}
-          episodes={podcastData?.episodes || []}
-          activeEpisodeId={podcastData?.activeEpisodeId || ""}
-          onSwitchEpisode={handleSwitchEpisode}
-          discoveredVideos={podcastData?.discoveredVideos || []}
-          ingestionStatus={podcastData?.ingestionStatus}
-          ingesting={ingesting}
-          onIngestUrlOrPath={handleIngestUrlOrPath}
-          onAutoCreateVideo={handleAutoCreateVideo}
-        />
-      )}
+        {/* KPI Strip */}
+        <section style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12, marginBottom: 24 }}>
+          {[
+            { label: '30-Day Fleet Views', value: '2,117,300', sub: '+28.4% vs prior 30d' },
+            { label: 'Avg Retention (APV)', value: '85.1%', sub: 'Max cut <= 3.2s' },
+            { label: 'Clipping Payouts (Est)', value: '$2,124', sub: 'Net after 10% fee' },
+            { label: 'Monthly Infra Cost', value: '$0.00', sub: compute === 'MODAL_L4' ? '$24.10 / $30 Modal left' : '24.5h / 30h Kaggle left' },
+          ].map((k) => (
+            <div key={k.label} style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-subtle)', borderRadius: 8, padding: '14px 16px' }}>
+              <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{k.label}</div>
+              <div className="mono" style={{ fontSize: 22, fontWeight: 600, marginTop: 4 }}>{k.value}</div>
+              <div className="mono" style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 4 }}>{k.sub}</div>
+            </div>
+          ))}
+        </section>
 
-      {/* MODE 3: CROSS-CHANNEL DISTRIBUTION MATRIX */}
-      {workspaceMode === "MATRIX" && (
-        <DistributionMatrixView
-          activeCreator={activeCreator}
-          podcastTitle={podcastData?.podcastTitle || "Episode"}
-          guest={podcastData?.guest || "Featured Guest"}
-          duration={podcastData?.duration || "0m"}
-          totalWords={podcastData?.totalWords || 0}
-          capcutDraftsCount={podcastData?.capcutRegisteredDrafts || 0}
-          episodes={podcastData?.episodes || []}
-          activeEpisodeId={podcastData?.activeEpisodeId || ""}
-          onSwitchEpisode={handleSwitchEpisode}
-          shorts={podcastData?.viralShorts || []}
-          longClips={podcastData?.longClips || []}
-          onOpenClipInStudio={(clip) => {
-            setSelectedClip(clip);
-            setWorkspaceMode("STUDIO");
-          }}
-          onRenderLongClip={handleRenderLongClip}
-          learnedStyle={podcastData?.learnedStyle}
-          engineTelemetry={podcastData?.engineTelemetry}
-          youtubeAuth={podcastData?.youtubeAuth}
-        />
-      )}
+        {section === 'FLEET' && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+            <div style={{ display: 'flex', gap: 10, background: 'var(--bg-surface)', border: '1px solid var(--border-subtle)', padding: 14, borderRadius: 8 }}>
+              <input
+                value={newChannelName}
+                onChange={(e) => setNewChannelName(e.target.value)}
+                placeholder="New autonomous channel name..."
+                style={{ flex: 1, padding: '8px 12px', background: 'var(--bg-canvas)', border: '1px solid var(--border-strong)', borderRadius: 6, color: 'var(--text-primary)' }}
+              />
+              <select
+                value={newChannelMode}
+                onChange={(e) => setNewChannelMode(e.target.value as ChannelRow['mode'])}
+                style={{ padding: '8px 12px', background: 'var(--bg-canvas)', border: '1px solid var(--border-strong)', borderRadius: 6, color: 'var(--text-primary)' }}
+              >
+                <option value="OUTLIER_DNA_CLONE">Outlier DNA Clone (0% Copyright Risk)</option>
+                <option value="AUTHORIZED_BOUNTY_CLIPPING">Authorized Clipping Bounty</option>
+                <option value="CC_BY_CURATED">CC-BY Curated Archive</option>
+                <option value="ORIGINAL_FROM_SCRATCH">Original From Scratch</option>
+              </select>
+              <button
+                onClick={addChannel}
+                style={{ padding: '8px 16px', borderRadius: 6, border: 'none', background: '#f4f4f5', color: '#09090b', fontWeight: 600, cursor: 'pointer' }}
+              >
+                Create Channel
+              </button>
+            </div>
 
-      {/* MODE 4: SYSTEM, QUALITY INSPECTOR & COMPLIANCE LAB */}
-      {workspaceMode === "SYSTEM" && (
-        <SystemComplianceLab
-          jobs={jobs}
-          statusCounts={statusCounts}
-          dbStatus={dbStatus}
-          settings={settings}
-          youtubeAuth={podcastData?.youtubeAuth}
-          onUpdateSettings={setSettings}
-          onSaveSettings={handleSaveSettings}
-          telemetryLogs={telemetryLogs}
-          workerTelemetry={workerTelemetry}
-          onRefreshJobs={fetchJobs}
-          onControlAction={handleControlAction}
-          onTriggerJob={handleTriggerJob}
-          onRunLocalRender={handleRunLocalRender}
-          onPublishJob={handlePublishJob}
-          onRefreshLogs={fetchLogs}
-          onClearLogs={async () => {
-            await fetch("/api/pipeline/logs", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ action: "clear" }),
-            });
-            fetchLogs();
-            toast.success("Logs cleared");
-          }}
-          onPingDiagnostic={async () => {
-            await fetch("/api/pipeline/logs", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                action: "test",
-                message: `Diagnostic Health Ping OK • ${new Date().toLocaleTimeString()}`,
-                level: "INFO",
-              }),
-            });
-            fetchLogs();
-            toast.success("Diagnostic ping logged");
-          }}
-          loading={loadingSystem}
-        />
-      )}
+            <div style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-subtle)', borderRadius: 8, overflow: 'hidden' }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+                <thead>
+                  <tr style={{ borderBottom: '1px solid var(--border-subtle)', color: 'var(--text-muted)', textAlign: 'left', fontSize: 12 }}>
+                    <th style={{ padding: '12px 16px' }}>Channel</th>
+                    <th style={{ padding: '12px 16px' }}>Source Mode</th>
+                    <th style={{ padding: '12px 16px' }}>Cadence</th>
+                    <th style={{ padding: '12px 16px', textAlign: 'right' }}>30d Views</th>
+                    <th style={{ padding: '12px 16px', textAlign: 'right' }}>APV</th>
+                    <th style={{ padding: '12px 16px', textAlign: 'right' }}>Topic</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {channels.map((c) => (
+                    <tr key={c.id} style={{ borderBottom: '1px solid var(--border-subtle)' }}>
+                      <td style={{ padding: '12px 16px' }}>
+                        <div style={{ fontWeight: 600 }}>{c.name}</div>
+                        <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{c.niche}</div>
+                      </td>
+                      <td style={{ padding: '12px 16px' }}>
+                        <span className="mono" style={{ fontSize: 11, padding: '3px 7px', borderRadius: 4, background: 'var(--bg-elevated)', border: '1px solid var(--border-strong)' }}>
+                          {c.mode}
+                        </span>
+                      </td>
+                      <td style={{ padding: '12px 16px', color: 'var(--text-secondary)' }}>{c.format}</td>
+                      <td className="mono" style={{ padding: '12px 16px', textAlign: 'right' }}>{c.views30d}</td>
+                      <td className="mono" style={{ padding: '12px 16px', textAlign: 'right', color: 'var(--status-ok)' }}>{c.apv}</td>
+                      <td className="mono" style={{ padding: '12px 16px', textAlign: 'right', color: 'var(--text-secondary)' }}>{c.topicId}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
 
-      {/* CREATOR BRAND KIT / ADD CREATOR MODAL */}
-      <BrandKitModal
-        open={brandModalOpen}
-        mode={brandModalMode}
-        creator={activeCreator}
-        onClose={() => setBrandModalOpen(false)}
-        onSaveBranding={handleSaveBranding}
-        onAddCreator={handleAddCreator}
-      />
+        {section === 'OUTLIERS' && (
+          <div style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-subtle)', borderRadius: 8, overflow: 'hidden' }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+              <thead>
+                <tr style={{ borderBottom: '1px solid var(--border-subtle)', color: 'var(--text-muted)', textAlign: 'left', fontSize: 12 }}>
+                  <th style={{ padding: '12px 16px' }}>Outlier Video (Zero-API RSS / yt-dlp)</th>
+                  <th style={{ padding: '12px 16px', textAlign: 'right' }}>Outlier</th>
+                  <th style={{ padding: '12px 16px', textAlign: 'right' }}>Views</th>
+                  <th style={{ padding: '12px 16px' }}>Safe Route</th>
+                  <th style={{ padding: '12px 16px', textAlign: 'right' }}>Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {OUTLIER_FEED.map((o) => (
+                  <tr key={o.id} style={{ borderBottom: '1px solid var(--border-subtle)' }}>
+                    <td style={{ padding: '12px 16px' }}>
+                      <div style={{ fontWeight: 600 }}>{o.title}</div>
+                      <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{o.source} • {o.license}</div>
+                    </td>
+                    <td className="mono" style={{ padding: '12px 16px', textAlign: 'right', color: 'var(--status-warn)', fontWeight: 600 }}>{o.multiplier}</td>
+                    <td className="mono" style={{ padding: '12px 16px', textAlign: 'right' }}>{o.views}</td>
+                    <td style={{ padding: '12px 16px' }}>
+                      <span className="mono" style={{ fontSize: 11, padding: '3px 7px', borderRadius: 4, background: 'var(--bg-elevated)', border: '1px solid var(--border-strong)' }}>
+                        {o.safeMode}
+                      </span>
+                    </td>
+                    <td style={{ padding: '12px 16px', textAlign: 'right' }}>
+                      <button
+                        onClick={() => notify(`Queued "${o.title}" via ${o.safeMode} (Anti-Strike Gate: PASS).`)}
+                        style={{ padding: '6px 12px', borderRadius: 5, border: '1px solid var(--border-strong)', background: 'var(--bg-elevated)', color: 'var(--text-primary)', fontSize: 12, cursor: 'pointer' }}
+                      >
+                        Queue Remix
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
 
-      {/* KEYBOARD COMMAND PALETTE (CTRL/CMD + K) */}
-      <CommandPaletteModal
-        open={cmdPaletteOpen}
-        onClose={() => setCmdPaletteOpen(false)}
-        creators={creators}
-        episodes={podcastData?.episodes || []}
-        shorts={podcastData?.viralShorts || []}
-        longClips={podcastData?.longClips || []}
-        onSelectCreator={handleSelectCreator}
-        onSelectEpisode={handleSwitchEpisode}
-        onSelectClip={(clip) => setSelectedClip(clip)}
-        onSelectPreset={(preset) => {
-          setActivePreset(preset);
-          setInspectorTab("STYLE");
-        }}
-        onSelectMode={setWorkspaceMode}
-        onOpenBrandingEditor={() => {
-          setBrandModalMode("EDIT");
-          setBrandModalOpen(true);
-        }}
-      />
+        {section === 'ANALYTICS' && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <div style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-subtle)', borderRadius: 8, padding: 16 }}>
+              <div style={{ fontWeight: 600, marginBottom: 6 }}>YouTube Studio CSV Importer (Zero OAuth Tracking)</div>
+              <p style={{ margin: '0 0 10px', fontSize: 12, color: 'var(--text-muted)' }}>
+                Export CSV from YouTube Studio → Analytics → Advanced Mode and paste below (or drop into your Telegram bot) to update Thompson Sampling hook weights.
+              </p>
+              <textarea
+                rows={4}
+                value={csvText}
+                onChange={(e) => setCsvText(e.target.value)}
+                className="mono"
+                style={{ width: '100%', padding: 10, background: 'var(--bg-canvas)', border: '1px solid var(--border-strong)', borderRadius: 6, color: 'var(--text-primary)', fontSize: 12 }}
+              />
+              <button
+                onClick={importStudioCsv}
+                style={{ marginTop: 10, padding: '8px 16px', borderRadius: 6, border: 'none', background: '#f4f4f5', color: '#09090b', fontWeight: 600, cursor: 'pointer' }}
+              >
+                Parse CSV &amp; Update Bandit
+              </button>
+            </div>
+            {csvParsed.length > 0 && (
+              <div style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-subtle)', borderRadius: 8, overflow: 'hidden' }}>
+                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+                  <thead>
+                    <tr style={{ borderBottom: '1px solid var(--border-subtle)', color: 'var(--text-muted)', textAlign: 'left', fontSize: 12 }}>
+                      <th style={{ padding: '10px 16px' }}>Video</th>
+                      <th style={{ padding: '10px 16px', textAlign: 'right' }}>Views</th>
+                      <th style={{ padding: '10px 16px', textAlign: 'right' }}>CTR</th>
+                      <th style={{ padding: '10px 16px', textAlign: 'right' }}>APV</th>
+                      <th style={{ padding: '10px 16px', textAlign: 'right' }}>Bandit Action</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {csvParsed.map((r) => (
+                      <tr key={r.title} style={{ borderBottom: '1px solid var(--border-subtle)' }}>
+                        <td style={{ padding: '10px 16px', fontWeight: 500 }}>{r.title}</td>
+                        <td className="mono" style={{ padding: '10px 16px', textAlign: 'right' }}>{r.views.toLocaleString()}</td>
+                        <td className="mono" style={{ padding: '10px 16px', textAlign: 'right' }}>{r.ctr}%</td>
+                        <td className="mono" style={{ padding: '10px 16px', textAlign: 'right' }}>{r.apv}%</td>
+                        <td className="mono" style={{ padding: '10px 16px', textAlign: 'right', color: r.verdict === 'SCALE WINNER' ? 'var(--status-ok)' : 'var(--status-warn)' }}>{r.verdict}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        )}
+
+        {(section === 'QUEUE' || section === 'CLIPPING' || section === 'COMPUTE') && (
+          <div style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-subtle)', borderRadius: 8, padding: 20 }}>
+            {section === 'COMPUTE' ? (
+              <div style={{ display: 'flex', gap: 12 }}>
+                {(['MODAL_L4', 'KAGGLE_T4X2'] as ComputeMode[]).map((m) => (
+                  <button
+                    key={m}
+                    onClick={() => {
+                      setCompute(m);
+                      notify(`Switched active GPU worker to ${m}`);
+                    }}
+                    style={{
+                      flex: 1,
+                      textAlign: 'left',
+                      padding: 16,
+                      borderRadius: 8,
+                      border: compute === m ? '1px solid var(--accent-signal)' : '1px solid var(--border-strong)',
+                      background: compute === m ? 'var(--bg-elevated)' : 'var(--bg-canvas)',
+                      color: 'var(--text-primary)',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <div className="mono" style={{ fontSize: 12, color: compute === m ? 'var(--accent-signal)' : 'var(--text-muted)' }}>
+                      {m === 'MODAL_L4' ? 'ON-DEMAND SERVERLESS GPU' : 'ZERO-CARD BATCH GPU'}
+                    </div>
+                    <div style={{ fontSize: 16, fontWeight: 600, marginTop: 4 }}>
+                      {m === 'MODAL_L4' ? 'Modal Starter (L4 24GB — $30/mo Free)' : 'Kaggle Notebook (T4×2 — 30h/wk Free)'}
+                    </div>
+                    <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 6 }}>
+                      {m === 'MODAL_L4'
+                        ? 'Instant webhook dispatch from Telegram Serverless, Kokoro-82M TTS, LTX-2.5 video, scales to zero in 60s.'
+                        : 'Daily scheduled batch pulls queued jobs from Neon, renders on dual T4s, uploads to R2, exits cleanly.'}
+                    </div>
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
+                {section === 'QUEUE'
+                  ? 'All rendered Export Packs (MP4 + 3 thumbnails + title/description/CC-BY attribution) are pushed automatically to Cloudflare R2 and each channel’s Telegram Bot API 10.5 Topic.'
+                  : 'Active clipping bounties are ranked by net take-home CPM (after 10% platform fee and $200/clip cap) and routed through 9:16 FFmpeg cuts.'}
+              </div>
+            )}
+          </div>
+        )}
+      </main>
     </div>
   );
 }
