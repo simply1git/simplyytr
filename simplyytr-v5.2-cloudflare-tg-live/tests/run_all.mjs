@@ -608,4 +608,79 @@ test('17. Cloudflare Worker Telegram Bot + Web Crypto Mini App HMAC + CSV API + 
     {}
   );
   assert.equal(badScan.status, 400);
+
+  // Global Platform Pause/Resume blocks job dispatch with HTTP 409 + Video delete removes R2 & D1
+  const mockState = { paused: '0', videos: { vid_1: { id: 'vid_1', r2_video_key: 'episodes/e/shorts/v.mp4', r2_thumb_key: 'episodes/e/shorts/v_thumb.jpg', size_bytes: 1234 } }, jobs: {} };
+  const deletedR2 = [];
+  const mockEnv = {
+    MEDIA_BUCKET: { delete: async (k) => { deletedR2.push(k); } },
+    DB: {
+      prepare: (sql) => ({
+        bind: (...args) => ({
+          first: async () => {
+            if (sql.includes('FROM videos WHERE id')) return mockState.videos[args[0]] || null;
+            return null;
+          },
+          run: async () => {
+            if (sql.includes('INSERT INTO system_state')) mockState.paused = args[0];
+            if (sql.includes('DELETE FROM videos WHERE id')) delete mockState.videos[args[0]];
+            if (sql.includes('INSERT INTO render_jobs')) mockState.jobs[args[0]] = { id: args[0], status: args[9] };
+            if (sql.includes('UPDATE render_jobs SET status')) if (mockState.jobs[args[1]]) mockState.jobs[args[1]].status = args[0];
+            if (sql.includes('DELETE FROM render_jobs WHERE id')) delete mockState.jobs[args[0]];
+            return { success: true };
+          },
+        }),
+        first: async () => {
+          if (sql.includes("key = 'platform_paused'")) return { value: mockState.paused };
+          return null;
+        },
+      }),
+    },
+  };
+
+  const pauseRes = await worker.fetch(
+    new Request('https://worker.test/api/system/toggle', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ paused: true }) }),
+    mockEnv
+  );
+  assert.equal((await pauseRes.json()).paused, true);
+
+  const blockedJob = await worker.fetch(
+    new Request('https://worker.test/api/jobs/dispatch', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: 'Should Fail' }) }),
+    mockEnv
+  );
+  assert.equal(blockedJob.status, 409);
+
+  await worker.fetch(
+    new Request('https://worker.test/api/system/toggle', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ paused: false }) }),
+    mockEnv
+  );
+  const okJob = await worker.fetch(
+    new Request('https://worker.test/api/jobs/dispatch', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: 'Now Allowed' }) }),
+    mockEnv
+  );
+  const okJobJson = await okJob.json();
+  assert.equal(okJob.status, 201);
+
+  const jobPauseRes = await worker.fetch(
+    new Request('https://worker.test/api/jobs/toggle', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: okJobJson.jobId, action: 'PAUSE' }) }),
+    mockEnv
+  );
+  assert.equal((await jobPauseRes.json()).status, 'PAUSED');
+
+  const jobDelRes = await worker.fetch(
+    new Request('https://worker.test/api/jobs/delete', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: okJobJson.jobId }) }),
+    mockEnv
+  );
+  assert.equal((await jobDelRes.json()).ok, true);
+  assert.equal(Object.keys(mockState.jobs).length, 0);
+
+  const vidDelRes = await worker.fetch(
+    new Request('https://worker.test/api/videos/delete', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: 'vid_1' }) }),
+    mockEnv
+  );
+  const vidDelJson = await vidDelRes.json();
+  assert.equal(vidDelJson.ok, true);
+  assert.equal(vidDelJson.freedBytes, 1234);
+  assert.deepEqual(deletedR2, ['episodes/e/shorts/v.mp4', 'episodes/e/shorts/v_thumb.jpg']);
+  assert.equal(Object.keys(mockState.videos).length, 0);
 });

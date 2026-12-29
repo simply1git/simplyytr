@@ -16,11 +16,11 @@ live_endpoints:
   telegram_mini_app: "https://simplyytr-tma.etlabcode.workers.dev"
   desktop_studio_os: "https://simplyytr-tma.etlabcode.workers.dev/studio.html"
   telegram_bot: "@SimplyytrStudio_bot (webhook registered)"
-  d1_database: "simplyytr-studio-db (19c24bb5-b153-44f6-8e0d-610cecad647b, APAC, 6 tables)"
+  d1_database: "simplyytr-studio-db (19c24bb5-b153-44f6-8e0d-610cecad647b, APAC, 7 tables)"
   r2_bucket: "simplyytr-media (Standard, 28 MP4s + 28 thumbs, 1045.7 MB)"
 
 verification_summary:
-  v5_2_tests: "17/17 pass (0 failures), including drawtext Windows font/expansion fix, R2 path-traversal guard, HTTP 206 Range streaming, and RSS channel ID validation"
+  v5_2_tests: "17/17 pass (0 failures), including global Pause/Resume 409 guard, job Pause/Resume/Delete, video Delete freeing R2+D1, drawtext Windows font/expansion fix, R2 path-traversal guard, HTTP 206 Range streaming, and RSS channel ID validation"
   live_media_check: "56/56 HTTP 200 (28 videos + 28 thumbnails), HTTP 206 Partial Content Range streaming verified"
   secrets_configured: "TELEGRAM_BOT_TOKEN, GEMINI_API_KEY, TELEGRAM_WEBHOOK_SECRET, PIPELINE_SECRET, TELEGRAM_OPERATOR_CHAT_ID (values stored only in Cloudflare Worker secrets; 0 tracked in git)"
   credential_guard: "PASSED on every commit (2131536, 759592c, fec136a)"

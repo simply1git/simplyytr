@@ -85,7 +85,15 @@ CREATE TABLE IF NOT EXISTS bounties (
   earned_usd REAL NOT NULL DEFAULT 0
 );
 
+CREATE TABLE IF NOT EXISTS system_state (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL,
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
 -- Starter Seed Data
+INSERT OR IGNORE INTO system_state (key, value) VALUES ('platform_paused', '0');
+
 INSERT OR IGNORE INTO creators (id, name, persona, niche, mode, voice_engine, cadence, telegram_topic_id, running, stage, views_30d, apv_pct, ctr_pct) VALUES
   ('cr_1', 'Deep Architecture', 'Investigative Engineering Narrator', 'Hidden Infrastructure & Vaults', 'OUTLIER_DNA_CLONE', 'KOKORO_82M', '2 Long + 7 Shorts/wk', 104, 1, 'SCOUTING RSS', 642800, 84.2, 9.1),
   ('cr_2', 'Founder Clips Daily', 'High-Tempo Podcast Clipper', 'Paid Clipping Bounties', 'AUTHORIZED_BOUNTY_CLIPPING', 'CHATTERBOX', '14 Shorts/wk', 108, 1, 'READY', 1180400, 91.6, 8.4),

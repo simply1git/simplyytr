@@ -3,7 +3,9 @@
  *
  * Zero external npm dependencies (native Web Crypto + Fetch + Cloudflare D1 + R2).
  * Handles:
- *   - Telegram Bot Webhook (/start, /status, /videos, /dispatch)
+ *   - Telegram Bot Webhook (/start, /status, /videos, /dispatch, /pause, /resume)
+ *   - Global Platform Pause / Resume kill-switch (blocks new renders & cron ticks)
+ *   - Video, Render Job & Creator Delete endpoints (deletes R2 media + D1 rows)
  *   - Telegram Mini App REST API (initData HMAC-SHA256 verified when provided)
  *   - R2 Video & Thumbnail Streaming with HTTP Range Requests (/media/*)
  *   - Copy-to-YouTube Pack Delivery & Manual Upload Tracking (READY -> UPLOADED)
@@ -139,6 +141,38 @@ function escapeHtml(s = '') {
   return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
+async function isPlatformPaused(env) {
+  if (!env.DB) return false;
+  try {
+    const row = await env.DB.prepare("SELECT value FROM system_state WHERE key = 'platform_paused'").first();
+    return row?.value === '1';
+  } catch {
+    return false;
+  }
+}
+
+async function setPlatformPaused(env, paused) {
+  if (!env.DB) return;
+  const val = paused ? '1' : '0';
+  await env.DB.prepare(
+    "INSERT INTO system_state (key, value, updated_at) VALUES ('platform_paused', ?, datetime('now')) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = datetime('now')"
+  )
+    .bind(val)
+    .run();
+}
+
+async function deleteR2KeysForVideo(env, row) {
+  const deletedKeys = [];
+  if (!env.MEDIA_BUCKET || !row) return deletedKeys;
+  for (const key of [row.r2_video_key, row.r2_thumb_key]) {
+    if (key && isSafeR2Key(key)) {
+      await env.MEDIA_BUCKET.delete(key);
+      deletedKeys.push(key);
+    }
+  }
+  return deletedKeys;
+}
+
 async function callTelegram(env, method, payload) {
   if (!env.TELEGRAM_BOT_TOKEN) return { ok: false, skipped: true };
   const res = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/${method}`, {
@@ -267,19 +301,36 @@ async function handleTelegramWebhook(request, env) {
       threadId,
       text: `<b>Creator Fleet Status</b>\n${lines.join('\n') || 'No creators yet.'}\n\nVideos in R2: <b>${vidStat?.total || 0}</b> (Uploaded: <b>${vidStat?.uploaded || 0}</b>)\nGPU Backend: <code>${env.MODAL_WEBHOOK_URL ? escapeHtml(env.COMPUTE_BACKEND || 'MODAL_L4') : 'QUEUE_ONLY (Modal unset)'}</code>`,
     });
-  } else if (text.startsWith('/dispatch')) {
+  } else if (text.startsWith('/pause')) {
+    await setPlatformPaused(env, true);
     await sendTelegramMessage(env, {
       chatId,
       threadId,
-      text: env.MODAL_WEBHOOK_URL
-        ? `Queued batch render dispatched to <code>${escapeHtml(env.COMPUTE_BACKEND || 'MODAL_L4')}</code>.`
-        : 'MODAL_WEBHOOK_URL is not configured yet — open the Mini App to manage ready videos or add jobs to the D1 queue.',
+      text: '<b>Platform PAUSED</b> — New render dispatches and scheduled cron ticks are stopped until you send <code>/resume</code> or tap Resume in the Studio.',
+    });
+  } else if (text.startsWith('/resume')) {
+    await setPlatformPaused(env, false);
+    await sendTelegramMessage(env, {
+      chatId,
+      threadId,
+      text: '<b>Platform RESUMED</b> — New render dispatches and scheduled cron ticks are active again.',
+    });
+  } else if (text.startsWith('/dispatch')) {
+    const paused = await isPlatformPaused(env);
+    await sendTelegramMessage(env, {
+      chatId,
+      threadId,
+      text: paused
+        ? 'Platform is currently <b>PAUSED</b> — send <code>/resume</code> before dispatching new content.'
+        : env.MODAL_WEBHOOK_URL
+          ? `Queued batch render dispatched to <code>${escapeHtml(env.COMPUTE_BACKEND || 'MODAL_L4')}</code>.`
+          : 'MODAL_WEBHOOK_URL is not configured yet — open the Mini App to manage ready videos or add jobs to the D1 queue.',
     });
   } else {
     await sendTelegramMessage(env, {
       chatId,
       threadId,
-      text: 'Commands: <code>/start</code> (Open Studio) • <code>/videos</code> (Ready Clips) • <code>/status</code> (Fleet)',
+      text: 'Commands: <code>/start</code> • <code>/videos</code> • <code>/status</code> • <code>/pause</code> • <code>/resume</code>',
     });
   }
   return json({ ok: true });
@@ -291,10 +342,12 @@ export default {
     const url = new URL(request.url);
 
     if (url.pathname === '/health') {
+      const paused = await isPlatformPaused(env);
       return json({
         status: 'ok',
         service: 'simplyytr-tg-studio',
         compute: env.COMPUTE_BACKEND || 'MODAL_L4',
+        paused,
         modalConfigured: Boolean(env.MODAL_WEBHOOK_URL),
         r2Bound: Boolean(env.MEDIA_BUCKET),
         d1Bound: Boolean(env.DB),
@@ -340,16 +393,29 @@ export default {
         if (u?.id) verifiedUserId = String(u.id);
       }
 
+      if (url.pathname === '/api/system/state' && request.method === 'GET') {
+        const paused = await isPlatformPaused(env);
+        return json({ ok: true, paused });
+      }
+
+      if (url.pathname === '/api/system/toggle' && request.method === 'POST') {
+        const b = await request.json();
+        const paused = Boolean(b.paused);
+        await setPlatformPaused(env, paused);
+        return json({ ok: true, paused });
+      }
+
       if (url.pathname === '/api/overview' && request.method === 'GET') {
-        const [videosRes, jobsRes, creatorsRes, outliersRes, bountiesRes] = env.DB
+        const [videosRes, jobsRes, creatorsRes, outliersRes, bountiesRes, paused] = env.DB
           ? await Promise.all([
               env.DB.prepare('SELECT * FROM videos ORDER BY episode_slug ASC, clip_type DESC, id ASC').all(),
               env.DB.prepare('SELECT * FROM render_jobs ORDER BY created_at DESC LIMIT 30').all(),
               env.DB.prepare('SELECT * FROM creators ORDER BY created_at DESC').all(),
               env.DB.prepare('SELECT * FROM outliers ORDER BY multiplier DESC, views DESC LIMIT 40').all(),
               env.DB.prepare('SELECT * FROM bounties ORDER BY gross_cpm DESC').all(),
+              isPlatformPaused(env),
             ])
-          : [{ results: [] }, { results: [] }, { results: [] }, { results: [] }, { results: [] }];
+          : [{ results: [] }, { results: [] }, { results: [] }, { results: [] }, { results: [] }, false];
         const videos = (videosRes.results || []).map((r) => formatVideoRow(r, url.origin));
         return json({
           videos,
@@ -357,6 +423,7 @@ export default {
           creators: creatorsRes.results || [],
           outliers: outliersRes.results || [],
           bounties: bountiesRes.results || [],
+          paused: Boolean(paused),
           compute: env.COMPUTE_BACKEND || 'MODAL_L4',
           modalConfigured: Boolean(env.MODAL_WEBHOOK_URL),
         });
@@ -382,6 +449,31 @@ export default {
             .run();
         }
         return json({ ok: true, id: b.id, youtubeStatus: status, youtubeUrl: ytUrl });
+      }
+
+      if (url.pathname === '/api/videos/delete' && request.method === 'POST') {
+        const b = await request.json();
+        if (!b.id) return json({ error: 'MISSING_VIDEO_ID' }, 400);
+        if (!env.DB) return json({ error: 'D1_NOT_BOUND' }, 503);
+        const row = await env.DB.prepare('SELECT id, r2_video_key, r2_thumb_key, size_bytes FROM videos WHERE id = ?').bind(b.id).first();
+        if (!row) return json({ error: 'VIDEO_NOT_FOUND' }, 404);
+        const deletedR2Keys = await deleteR2KeysForVideo(env, row);
+        await env.DB.prepare('DELETE FROM videos WHERE id = ?').bind(b.id).run();
+        return json({ ok: true, id: b.id, freedBytes: Number(row.size_bytes || 0), deletedR2Keys });
+      }
+
+      if (url.pathname === '/api/videos/delete-uploaded' && request.method === 'POST') {
+        if (!env.DB) return json({ error: 'D1_NOT_BOUND' }, 503);
+        const rows = (await env.DB.prepare("SELECT id, r2_video_key, r2_thumb_key, size_bytes FROM videos WHERE youtube_status = 'UPLOADED'").all()).results || [];
+        let freedBytes = 0;
+        const deletedIds = [];
+        for (const row of rows) {
+          await deleteR2KeysForVideo(env, row);
+          await env.DB.prepare('DELETE FROM videos WHERE id = ?').bind(row.id).run();
+          freedBytes += Number(row.size_bytes || 0);
+          deletedIds.push(row.id);
+        }
+        return json({ ok: true, deletedCount: deletedIds.length, deletedIds, freedBytes });
       }
 
       if (url.pathname === '/api/videos/send-to-telegram' && request.method === 'POST') {
@@ -467,6 +559,15 @@ export default {
         return json({ ok: true, id: b.id, running: Boolean(running), stage });
       }
 
+      if (url.pathname === '/api/creators/delete' && request.method === 'POST') {
+        const b = await request.json();
+        if (!b.id) return json({ error: 'MISSING_CREATOR_ID' }, 400);
+        if (env.DB) {
+          await env.DB.prepare('DELETE FROM creators WHERE id = ?').bind(b.id).run();
+        }
+        return json({ ok: true, id: b.id });
+      }
+
       if (url.pathname === '/api/outliers' && request.method === 'GET') {
         const outliers = env.DB ? (await env.DB.prepare('SELECT * FROM outliers ORDER BY multiplier DESC, views DESC LIMIT 40').all()).results : [];
         return json({ outliers });
@@ -504,6 +605,12 @@ export default {
       }
 
       if (url.pathname === '/api/jobs/dispatch' && request.method === 'POST') {
+        if (await isPlatformPaused(env)) {
+          return json({
+            error: 'PLATFORM_PAUSED',
+            message: 'Platform is paused. Tap Resume before creating new content.',
+          }, 409);
+        }
         const b = await request.json();
         const jobId = `job_${Date.now()}`;
         const status = env.MODAL_WEBHOOK_URL ? 'DISPATCHED' : 'QUEUED_NO_GPU';
@@ -541,6 +648,28 @@ export default {
         }, 201);
       }
 
+      if (url.pathname === '/api/jobs/toggle' && request.method === 'POST') {
+        const b = await request.json();
+        if (!b.id) return json({ error: 'MISSING_JOB_ID' }, 400);
+        const isPause = String(b.action || '').toUpperCase() === 'PAUSE';
+        const nextStatus = isPause ? 'PAUSED' : (env.MODAL_WEBHOOK_URL ? 'QUEUED' : 'QUEUED_NO_GPU');
+        if (env.DB) {
+          await env.DB.prepare("UPDATE render_jobs SET status = ?, updated_at = datetime('now') WHERE id = ?")
+            .bind(nextStatus, b.id)
+            .run();
+        }
+        return json({ ok: true, id: b.id, status: nextStatus });
+      }
+
+      if (url.pathname === '/api/jobs/delete' && request.method === 'POST') {
+        const b = await request.json();
+        if (!b.id) return json({ error: 'MISSING_JOB_ID' }, 400);
+        if (env.DB) {
+          await env.DB.prepare('DELETE FROM render_jobs WHERE id = ?').bind(b.id).run();
+        }
+        return json({ ok: true, id: b.id });
+      }
+
       if (url.pathname === '/api/analytics/csv' && request.method === 'POST') {
         const { csvText } = await request.json();
         const rows = parseStudioCsvLines(csvText || '');
@@ -552,7 +681,10 @@ export default {
   },
 
   async scheduled(event, env) {
-    // 24/7 Cron: Hourly RSS Outlier Scan & Daily GPU Batch Heartbeat
+    // 24/7 Cron: Respect global Pause kill-switch before running tick
+    if (await isPlatformPaused(env)) {
+      return;
+    }
     if (env.TELEGRAM_OPERATOR_CHAT_ID && env.TELEGRAM_BOT_TOKEN) {
       await sendTelegramMessage(env, {
         chatId: env.TELEGRAM_OPERATOR_CHAT_ID,

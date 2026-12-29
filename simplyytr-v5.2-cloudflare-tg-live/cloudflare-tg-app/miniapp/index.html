@@ -179,7 +179,25 @@
     .btn:active { background: var(--hover); }
     .btn-primary { background: var(--signal); border-color: var(--signal); color: #fff; }
     .btn-ok { background: rgba(34,197,94,0.14); border-color: rgba(34,197,94,0.45); color: var(--ok); }
+    .btn-danger { background: rgba(229,72,77,0.12); border-color: rgba(229,72,77,0.45); color: #ff8b8f; }
     .btn-sm { padding: 5px 9px; font-size: 11px; width: auto; }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .ctrl-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 9px;
+      border-radius: 7px;
+      border: 1px solid var(--border-hi);
+      background: var(--surface);
+      margin-bottom: 9px;
+      font-size: 11.5px;
+    }
+    .ctrl-bar.paused { border-color: rgba(229,72,77,0.55); background: rgba(229,72,77,0.1); }
+    .ctrl-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); flex-shrink: 0; }
+    .ctrl-bar.paused .ctrl-dot { background: var(--signal); }
+    .btn-row { display: flex; gap: 6px; align-items: center; }
     input, select, textarea {
       width: 100%;
       background: var(--bg);
@@ -271,6 +289,13 @@
       </div>
       <span class="tag mono ok" id="connBadge">CONNECTING</span>
     </div>
+    <div class="ctrl-bar" id="platformBar">
+      <div style="display:flex;align-items:center;gap:7px;min-width:0;">
+        <span class="ctrl-dot"></span>
+        <span class="mono" id="platformText" style="font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">ACTIVE</span>
+      </div>
+      <button class="btn btn-sm" id="platformToggleBtn" onclick="togglePlatform()">Pause All</button>
+    </div>
     <nav class="tabs">
       <button class="tab active" data-tab="VIDEOS" onclick="setTab('VIDEOS')">Videos</button>
       <button class="tab" data-tab="RENDER" onclick="setTab('RENDER')">Render</button>
@@ -302,6 +327,7 @@
       csvRows: [],
       compute: 'MODAL_L4',
       modalConfigured: false,
+      paused: false,
       videos: [],
       jobs: [],
       creators: [],
@@ -372,8 +398,11 @@
         state.bounties = data.bounties || [];
         state.compute = data.compute || 'MODAL_L4';
         state.modalConfigured = Boolean(data.modalConfigured);
+        state.paused = Boolean(data.paused);
         const badge = document.getElementById('connBadge');
-        badge.textContent = `${state.videos.length} R2 LIVE`;
+        badge.textContent = state.paused ? 'PAUSED' : `${state.videos.length} R2 LIVE`;
+        badge.className = state.paused ? 'tag mono sig' : 'tag mono ok';
+        syncPlatformBar();
       } catch (e) {
         const badge = document.getElementById('connBadge');
         badge.textContent = 'OFFLINE';
@@ -381,6 +410,43 @@
         notify('API error: ' + e.message, true);
       }
       render();
+    }
+
+    function syncPlatformBar() {
+      const bar = document.getElementById('platformBar');
+      const txt = document.getElementById('platformText');
+      const btn = document.getElementById('platformToggleBtn');
+      const badge = document.getElementById('connBadge');
+      if (!bar || !txt || !btn) return;
+      if (state.paused) {
+        bar.classList.add('paused');
+        txt.textContent = 'PAUSED — No new content';
+        btn.textContent = 'Resume All';
+        btn.className = 'btn btn-sm btn-ok';
+        if (badge) { badge.textContent = 'PAUSED'; badge.className = 'tag mono sig'; }
+      } else {
+        bar.classList.remove('paused');
+        txt.textContent = 'ACTIVE — Ready for new content';
+        btn.textContent = 'Pause All';
+        btn.className = 'btn btn-sm btn-danger';
+        if (badge) { badge.textContent = `${state.videos.length} R2 LIVE`; badge.className = 'tag mono ok'; }
+      }
+    }
+
+    async function togglePlatform() {
+      const nextPaused = !state.paused;
+      try {
+        const res = await apiCall('/api/system/toggle', {
+          method: 'POST',
+          body: JSON.stringify({ paused: nextPaused }),
+        });
+        state.paused = Boolean(res.paused);
+        syncPlatformBar();
+        render();
+        notify(state.paused ? 'Platform paused — no new renders or cron ticks.' : 'Platform resumed.');
+      } catch (e) {
+        notify('Toggle failed: ' + e.message, true);
+      }
     }
 
     function setTab(t) {
@@ -420,6 +486,7 @@
           ${[['ALL','All (' + state.videos.length + ')'],['READY','Ready (' + ready + ')'],['SHORT','Shorts 9:16'],['LONG','Long 16:9'],['UPLOADED','Uploaded (' + uploaded + ')']]
             .map(([id, label]) => `<button class="pill ${state.videoFilter === id ? 'active' : ''}" onclick="state.videoFilter='${id}';render();">${label}</button>`).join('')}
         </div>
+        ${uploaded > 0 ? `<div style="margin-bottom:8px;"><button class="btn btn-danger" onclick="openDeleteUploaded()">Delete All Uploaded (${uploaded}) &amp; Free R2 Space</button></div>` : ''}
         ${episodes.length > 1 ? `
           <select onchange="state.episodeFilter=this.value;render();" style="margin-bottom:10px;">
             <option value="ALL">All Episodes (${episodes.length})</option>
@@ -459,6 +526,7 @@
                 <button class="btn" onclick="sendToTg('${esc(v.id)}')">Send to TG Chat</button>
                 <button class="btn ${isUploaded ? 'btn-ok' : ''}" onclick="openUploadMark('${esc(v.id)}')">${isUploaded ? 'Uploaded ✓' : 'Mark Uploaded'}</button>
               </div>
+              <button class="btn btn-danger" style="margin-top:6px;" onclick="openDeleteVideo('${esc(v.id)}')">Delete Video (Free ${fmtMb(v.sizeBytes)})</button>
             </div>
           </article>`;
       }).join('');
@@ -533,6 +601,73 @@
       document.getElementById('packSheet').classList.add('open');
     }
 
+    function openDeleteVideo(id) {
+      const v = state.videos.find((x) => x.id === id);
+      if (!v) return;
+      const body = document.getElementById('packSheetBody');
+      body.innerHTML = `
+        <div class="sheet-head">
+          <div style="font-weight:700;font-size:14.5px;color:#ff8b8f;">Delete Video Permanently?</div>
+          <button class="btn btn-sm" onclick="closeSheet()">Cancel</button>
+        </div>
+        <div style="font-size:12.5px;margin-bottom:8px;"><strong>${esc(v.title)}</strong></div>
+        <div class="notice">This removes the MP4 and thumbnail from Cloudflare R2 (frees <strong>${fmtMb(v.sizeBytes)}</strong>) and deletes its row from D1. This cannot be undone.</div>
+        <div class="btn-grid">
+          <button class="btn" onclick="closeSheet()">Cancel</button>
+          <button class="btn btn-primary" onclick="confirmDeleteVideo('${esc(v.id)}')">Delete Forever</button>
+        </div>`;
+      document.getElementById('packSheet').classList.add('open');
+    }
+
+    async function confirmDeleteVideo(id) {
+      try {
+        const res = await apiCall('/api/videos/delete', {
+          method: 'POST',
+          body: JSON.stringify({ id }),
+        });
+        state.videos = state.videos.filter((x) => x.id !== id);
+        if (state.playingId === id) state.playingId = null;
+        closeSheet();
+        syncPlatformBar();
+        render();
+        notify(`Deleted video — freed ${fmtMb(res.freedBytes)} in R2`);
+      } catch (e) {
+        notify('Delete failed: ' + e.message, true);
+      }
+    }
+
+    function openDeleteUploaded() {
+      const uploaded = state.videos.filter((x) => x.youtubeStatus === 'UPLOADED');
+      if (!uploaded.length) return;
+      const bytes = uploaded.reduce((s, v) => s + Number(v.sizeBytes || 0), 0);
+      const body = document.getElementById('packSheetBody');
+      body.innerHTML = `
+        <div class="sheet-head">
+          <div style="font-weight:700;font-size:14.5px;color:#ff8b8f;">Clean Up Uploaded Videos?</div>
+          <button class="btn btn-sm" onclick="closeSheet()">Cancel</button>
+        </div>
+        <div class="notice">Permanently deletes <strong>${uploaded.length}</strong> uploaded video(s) from R2 + D1 to free <strong>${fmtMb(bytes)}</strong>. Unuploaded READY videos stay safe.</div>
+        <div class="btn-grid">
+          <button class="btn" onclick="closeSheet()">Cancel</button>
+          <button class="btn btn-primary" onclick="confirmDeleteUploaded()">Delete ${uploaded.length} Uploaded</button>
+        </div>`;
+      document.getElementById('packSheet').classList.add('open');
+    }
+
+    async function confirmDeleteUploaded() {
+      try {
+        const res = await apiCall('/api/videos/delete-uploaded', { method: 'POST', body: '{}' });
+        const removed = new Set(res.deletedIds || []);
+        state.videos = state.videos.filter((x) => !removed.has(x.id));
+        closeSheet();
+        syncPlatformBar();
+        render();
+        notify(`Deleted ${res.deletedCount} uploaded — freed ${fmtMb(res.freedBytes)}`);
+      } catch (e) {
+        notify('Cleanup failed: ' + e.message, true);
+      }
+    }
+
     function closeSheet() {
       document.getElementById('packSheet').classList.remove('open');
     }
@@ -567,9 +702,12 @@
     }
 
     function renderRender() {
+      const pausedBanner = state.paused
+        ? `<div class="notice" style="border-color:rgba(229,72,77,0.55);background:rgba(229,72,77,0.1);color:#ffb3b5;"><strong>Platform Paused:</strong> New renders are blocked. Tap <strong>Resume All</strong> in the header to re-enable creation.</div>`
+        : '';
       const banner = state.modalConfigured
         ? `<div class="notice ok">GPU Worker connected (<code>${esc(state.compute)}</code>) — jobs dispatch live.</div>`
-        : `<div class="notice"><strong>Queue-Only Mode:</strong> <code>MODAL_WEBHOOK_URL</code> is not connected yet. New renders save to D1 until you deploy <code>modal_worker.py</code>. Use the <strong>Videos</strong> tab to upload your 28 ready MP4s right now.</div>`;
+        : `<div class="notice"><strong>Queue-Only Mode:</strong> <code>MODAL_WEBHOOK_URL</code> is not connected yet. New renders save to D1 until you deploy <code>modal_worker.py</code>. Use the <strong>Videos</strong> tab to upload your ready MP4s right now.</div>`;
 
       const form = `
         <div class="card">
@@ -585,22 +723,55 @@
           <input id="rTitle" placeholder="Topic or outlier video title..." />
           <label>0–3s Viral Hook Line</label>
           <textarea id="rHook" rows="2" placeholder="Opening tension line..."></textarea>
-          <button class="btn btn-primary" onclick="dispatchRender()">${state.modalConfigured ? 'Dispatch to GPU Worker' : 'Save to D1 Render Queue'}</button>
+          <button class="btn btn-primary" ${state.paused ? 'disabled' : ''} onclick="dispatchRender()">${state.paused ? 'Platform Paused — Resume First' : (state.modalConfigured ? 'Dispatch to GPU Worker' : 'Save to D1 Render Queue')}</button>
         </div>`;
 
       const q = state.jobs.length
-        ? state.jobs.map((j) => `
+        ? state.jobs.map((j) => {
+          const isPaused = j.status === 'PAUSED';
+          return `
           <div class="card">
             <div class="row-between" style="margin-bottom:4px;">
               <strong>${esc(j.title)}</strong>
-              <span class="tag mono ${j.status === 'DONE' ? 'ok' : 'warn'}">${esc(j.status)}</span>
+              <span class="tag mono ${j.status === 'DONE' ? 'ok' : (isPaused ? 'sig' : 'warn')}">${esc(j.status)}</span>
             </div>
-            <div class="mono" style="font-size:11px;color:var(--dim);">${esc(j.format)} • ${esc(j.compute_backend)} • ${esc(j.created_at)}</div>
-            ${j.media_url ? `<a href="${esc(j.media_url)}" target="_blank" class="btn btn-sm" style="margin-top:8px;">Open Video</a>` : ''}
-          </div>`).join('')
+            <div class="mono" style="font-size:11px;color:var(--dim);margin-bottom:8px;">${esc(j.format)} • ${esc(j.compute_backend)} • ${esc(j.created_at)}</div>
+            <div class="btn-row" style="flex-wrap:wrap;">
+              ${j.media_url ? `<a href="${esc(j.media_url)}" target="_blank" class="btn btn-sm">Open Video</a>` : ''}
+              ${j.status !== 'DONE' ? `<button class="btn btn-sm ${isPaused ? 'btn-ok' : ''}" onclick="toggleJob('${esc(j.id)}', '${isPaused ? 'RESUME' : 'PAUSE'}')">${isPaused ? 'Resume' : 'Pause'}</button>` : ''}
+              <button class="btn btn-sm btn-danger" onclick="deleteJob('${esc(j.id)}')">Delete</button>
+            </div>
+          </div>`;
+        }).join('')
         : `<div class="card empty">No render jobs queued yet.</div>`;
 
-      return banner + form + `<div style="font-size:11px;color:var(--dim);text-transform:uppercase;letter-spacing:0.07em;margin:14px 2px 8px;">Recent Queue (${state.jobs.length})</div>` + q;
+      return pausedBanner + banner + form + `<div style="font-size:11px;color:var(--dim);text-transform:uppercase;letter-spacing:0.07em;margin:14px 2px 8px;">Recent Queue (${state.jobs.length})</div>` + q;
+    }
+
+    async function toggleJob(id, action) {
+      try {
+        const res = await apiCall('/api/jobs/toggle', {
+          method: 'POST',
+          body: JSON.stringify({ id, action }),
+        });
+        const j = state.jobs.find((x) => x.id === id);
+        if (j) j.status = res.status;
+        render();
+        notify(action === 'PAUSE' ? 'Render job paused' : 'Render job resumed');
+      } catch (e) {
+        notify('Job update failed: ' + e.message, true);
+      }
+    }
+
+    async function deleteJob(id) {
+      try {
+        await apiCall('/api/jobs/delete', { method: 'POST', body: JSON.stringify({ id }) });
+        state.jobs = state.jobs.filter((x) => x.id !== id);
+        render();
+        notify('Render job deleted');
+      } catch (e) {
+        notify('Delete failed: ' + e.message, true);
+      }
     }
 
     async function dispatchRender() {
@@ -671,7 +842,10 @@
               <div class="mono" style="font-size:11.5px;color:var(--muted);">
                 ${Number(c.views_30d || 0).toLocaleString()} views • ${c.apv_pct || 0}% APV
               </div>
-              <button class="btn btn-sm" onclick="toggleCreator('${esc(c.id)}', ${!running})">${running ? 'Pause' : 'Resume'}</button>
+              <div class="btn-row">
+                <button class="btn btn-sm ${running ? '' : 'btn-ok'}" onclick="toggleCreator('${esc(c.id)}', ${!running})">${running ? 'Pause' : 'Resume'}</button>
+                <button class="btn btn-sm btn-danger" onclick="openDeleteCreator('${esc(c.id)}')">Delete</button>
+              </div>
             </div>
           </div>`;
       }).join('');
@@ -711,6 +885,35 @@
         notify(`${running ? 'Resumed' : 'Paused'} creator`);
       } catch (e) {
         notify('Toggle failed: ' + e.message, true);
+      }
+    }
+
+    function openDeleteCreator(id) {
+      const c = state.creators.find((x) => x.id === id);
+      if (!c) return;
+      const body = document.getElementById('packSheetBody');
+      body.innerHTML = `
+        <div class="sheet-head">
+          <div style="font-weight:700;font-size:14.5px;color:#ff8b8f;">Delete Creator?</div>
+          <button class="btn btn-sm" onclick="closeSheet()">Cancel</button>
+        </div>
+        <div class="notice">Removes <strong>${esc(c.name)}</strong> from your D1 Creator Fleet. Existing uploaded videos stay in the Videos tab until deleted separately.</div>
+        <div class="btn-grid">
+          <button class="btn" onclick="closeSheet()">Cancel</button>
+          <button class="btn btn-primary" onclick="confirmDeleteCreator('${esc(c.id)}')">Delete Creator</button>
+        </div>`;
+      document.getElementById('packSheet').classList.add('open');
+    }
+
+    async function confirmDeleteCreator(id) {
+      try {
+        await apiCall('/api/creators/delete', { method: 'POST', body: JSON.stringify({ id }) });
+        state.creators = state.creators.filter((x) => x.id !== id);
+        closeSheet();
+        render();
+        notify('Creator deleted');
+      } catch (e) {
+        notify('Delete failed: ' + e.message, true);
       }
     }
 

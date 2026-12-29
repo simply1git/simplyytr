@@ -40,7 +40,7 @@ SIMPLYYTR has **two codebases** inside `main`:
 | **Worker Crons** | `wrangler.toml` `[triggers]` | `0 * * * *` (hourly RSS scan tick), `0 2 * * *` (daily GPU batch heartbeat) | Deployed |
 | **Telegram Mini App** | `simplyytr-tma` (`wrangler.miniapp.toml`) | `https://simplyytr-tma.etlabcode.workers.dev` | Live (`HTTP 200`, `text/html`) |
 | **Desktop Studio OS** | Static asset in `miniapp/studio.html` | `https://simplyytr-tma.etlabcode.workers.dev/studio.html` (redirects `307` → `/studio`) | Live |
-| **D1 Database** | `simplyytr-studio-db` (`19c24bb5-b153-44f6-8e0d-610cecad647b`, `APAC`) | Binding: `env.DB`, `6` tables, `~0.14 MB` | Live |
+| **D1 Database** | `simplyytr-studio-db` (`19c24bb5-b153-44f6-8e0d-610cecad647b`, `APAC`) | Binding: `env.DB`, `7` tables (incl. `system_state`), `~0.15 MB` | Live |
 | **R2 Bucket** | `simplyytr-media` (`Standard`) | Binding: `env.MEDIA_BUCKET`, `28` MP4s + `28` JPG thumbs (`~1.02 GB`) | Verified (`56/56` HTTP `200`, Range `206`) |
 | **Telegram Bot** | `@SimplyytrStudio_bot` (`id: 9171505918`) | Webhook: `https://simplyytr-tg-studio.etlabcode.workers.dev/telegram/webhook` | Registered (`ok: true`) |
 | **Operator Chat ID** | `@SAMARTHA_HM` | Numeric ID configured as Worker secret `TELEGRAM_OPERATOR_CHAT_ID` | Set (user must tap `/start` once to unlock DMs) |
@@ -106,14 +106,15 @@ D:\Projects\SIMPLYYTR\
   4. **Outliers**: Zero-YouTube-API RSS scanner (`POST /api/outliers/scan`) accepting any `UC...` Channel ID, fetching `https://www.youtube.com/feeds/videos.xml?channel_id=...`, computing median view multiplier, and upserting into D1 `outliers`.
   5. **More**: Clipping Bounties table, live **Zero-API Studio CSV Bandit** scorer (`POST /api/analytics/csv`), and link to `/studio.html`.
 - **Worker API (`src/worker.js`) routes:**
-  - `GET /health`
+  - `GET /health` (includes `paused` state)
+  - `GET /api/system/state`, `POST /api/system/toggle` (global Pause / Resume kill-switch backed by D1 `system_state`; blocks `POST /api/jobs/dispatch` with HTTP `409 PLATFORM_PAUSED` and skips `scheduled()` cron ticks)
   - `GET | HEAD /media/<key>` (R2 streaming with `Range` → `206 Partial Content`, `?download=1` attachment header, strict key guard rejecting `..`, `\`, leading `/`, only permitting `episodes/` and `renders/`)
-  - `POST /telegram/webhook` (fail-closed `X-Telegram-Bot-Api-Secret-Token` check; supports `/start`, `/videos`, `/status`, `/dispatch`)
+  - `POST /telegram/webhook` (fail-closed `X-Telegram-Bot-Api-Secret-Token` check; supports `/start`, `/videos`, `/status`, `/dispatch`, `/pause`, `/resume`)
   - `POST /api/webhook/render-complete` (fail-closed `Authorization: Bearer <PIPELINE_SECRET>`)
-  - `GET /api/overview` (single boot fetch for `videos`, `jobs`, `creators`, `outliers`, `bounties`, `compute`, `modalConfigured`)
-  - `GET /api/videos`, `POST /api/videos/status`, `POST /api/videos/send-to-telegram`
-  - `GET /api/jobs`, `POST /api/jobs/dispatch`
-  - `GET /api/creators`, `POST /api/creators/create`, `POST /api/creators/toggle`
+  - `GET /api/overview` (single boot fetch for `videos`, `jobs`, `creators`, `outliers`, `bounties`, `paused`, `compute`, `modalConfigured`)
+  - `GET /api/videos`, `POST /api/videos/status`, `POST /api/videos/delete`, `POST /api/videos/delete-uploaded`, `POST /api/videos/send-to-telegram` (delete removes both D1 rows and R2 MP4/thumbnail keys)
+  - `GET /api/jobs`, `POST /api/jobs/dispatch`, `POST /api/jobs/toggle` (`PAUSE`/`RESUME`), `POST /api/jobs/delete`
+  - `GET /api/creators`, `POST /api/creators/create`, `POST /api/creators/toggle`, `POST /api/creators/delete`
   - `GET /api/outliers`, `POST /api/outliers/scan`
   - `POST /api/analytics/csv`
 - **R2 Media (`simplyytr-media`) — 28 final clips (`1,045.7 MB`) + 28 thumbs verified HTTP `200`:**
