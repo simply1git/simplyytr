@@ -4,7 +4,7 @@ current_phase: PHASE_31_V5_2_OPT_IN_AUTONOMY_PORT
 current_task: adr-013-opt-in-autonomy-and-channel-maintenance-ported-to-cloudflare-worker-tested-20-of-20
 last_verified_pipeline: "v5.2 20/20 tests pass locally (17 existing + 3 new autonomy/grounding/worker tests); live Worker still on pre-ADR-013 deploy"
 active_branch: "main"
-head_commit: "PENDING_DEPLOY_CHECKPOINT"
+head_commit: "e11e9cc"
 backup_branch: "archive-v2 (6990e5f)"
 legacy_autonomy_branch: "adr-12-opt-in-autonomy (00bfcdc, not merged)"
 primary_workspace_path: "D:\\Projects\\SIMPLYYTR"

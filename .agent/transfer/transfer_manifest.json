@@ -6,7 +6,7 @@
   },
   "source_of_truth": {
     "spec_hash_sha256": "b59ef0a5e4c11ccbe6c1e62539e75b65d97872353c8df59397948cc4ba6ff78f",
-    "git_commit": "188ae0c",
+    "git_commit": "e11e9cc",
     "git_branch": "main"
   },
   "builder": {
@@ -42,7 +42,8 @@
       "Client Bundle Secret Leakage Audit: PASS (0 references in page.tsx / .env.example / workflows / workers)",
       "Portability / JSON schema validation: PASS",
       "Read-Only Git Cleanup Target & Remote Verification: PASS WITH BLOCKERS (Mirror 100% sanitized, remote & workspace un-rewritten)",
-      "Sanitized Release Clone Setup & Eradication Verification: PASS (0 occurrences of tokens/profiles, 31/31 auth tests pass)"
+      "Sanitized Release Clone Setup & Eradication Verification: PASS (0 occurrences of tokens/profiles, 31/31 auth tests pass)",
+      "v5.2 ADR-013 autonomy port: npm test 20/20 pass, Mini App JS node --check pass, credential guard pass (e11e9cc)"
     ]
   },
   "decisions": [
@@ -53,7 +54,8 @@
     "D-0005 Official YouTube Data API v3 over Stealth Browser Automation",
     "D-0006 Gate Phase 1 behind credential revocation and Chrome profile untracking",
     "D-0007 Fail-closed constant-time authentication for web API and workflow containment",
-    "D-0008 Strict separation of server-to-server worker authentication from browser user session flows; zero shared secrets in browser bundles"
+    "D-0008 Strict separation of server-to-server worker authentication from browser user session flows; zero shared secrets in browser bundles",
+    "ADR-013: Opt-in fail-closed autonomy ported to v5.2 Cloudflare Worker (SUPERVISED default, verbatim verified claims + HMAC receipts, backlog caps, ready-pack delivery)"
   ],
   "lessons": [
     "L-0001 Always use recursive wildcards (**/pattern/**) in root .gitignore for sensitive local data",
