@@ -34,7 +34,8 @@
     "test:creative-e2e": "node --import ./scripts/register_hook.mjs tests/pipeline/creative_core_e2e.test.mjs",
     "test:editorial": "node --import ./scripts/register_hook.mjs tests/pipeline/autonomous_editorial_director.test.mjs",
     "test:footage": "node --import ./scripts/register_hook.mjs tests/pipeline/footage_first_editorial.test.mjs",
-    "test": "npm run test:security && npm run test:remediation && npm run test:legacy && npm run test:tts && npm run test:align && npm run test:grounding && npm run test:pipeline && npm run test:workflow && npm run test:phase4b && npm run test:provenance && npm run test:editorial && npm run test:footage",
+    "test:autonomy": "node --import ./scripts/register_hook.mjs tests/pipeline/autonomous_operation.test.mjs",
+    "test": "npm run test:security && npm run test:remediation && npm run test:legacy && npm run test:tts && npm run test:align && npm run test:grounding && npm run test:pipeline && npm run test:workflow && npm run test:phase4b && npm run test:provenance && npm run test:editorial && npm run test:footage && npm run test:autonomy",
     "test:dashboard": "node --import ./scripts/register_hook.mjs tests/pipeline/operator_dashboard_cinematic.test.mjs"
   },
   "devDependencies": {

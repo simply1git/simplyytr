@@ -1,5 +1,10 @@
 # Architecture Decision Records (ADRs)
 
+## D-0012 Opt-in autonomous channel operation with verbatim source verification (mirrors docs/adr/ADR-012)
+- **Context:** Jobs were always persisted as `NEEDS_REVIEW` even with all gates green, claim verification trusted LLM `verified` flags, the worker loop spun creating unbounded review backlogs, publishing metadata omitted synthetic-media disclosure, and analytics fabricated a retention score from scraped views.
+- **Decision:** Add explicit `SystemSettings.autonomyMode` (`SUPERVISED` default / `AUTONOMOUS` opt-in). In `AUTONOMOUS` mode a job is auto-promoted to `SCRIPTED` only when all quality gates pass, the strict content contract validates, and EVERY factual claim matches a verbatim quote in bytes retrieved via the SSRF-safe fetcher (SHA-256 hashed, HMAC-signed retrieval receipt). Unverifiable jobs stay `NEEDS_REVIEW`. Worker loops get backlog caps + backoff; worker credentials move from config payload to worker env; `containsSyntheticMedia` disclosure added; no metric is fabricated.
+- **Status:** APPROVED & IMPLEMENTED (2026-12-27), verified by `npm run test:autonomy` (22/22), `test:security` (43/43), `test:grounding` (14/14), `test:provenance` (19/19), `npm run build`, `tsc --noEmit`.
+
 ## D-0001 Builder portability
 - **Context:** Antigravity, Codex, Cursor, Claude Code, Cline, Copilot may be used interchangeably.
 - **Decision:** Project knowledge, state, and task contracts must live in repository-controlled canonical files (`.agent/`, `docs/`, `schemas/`), never in a builder's private chat history.

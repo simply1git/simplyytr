@@ -1,11 +1,23 @@
 # Current State
-status: SIMPLYYTR_3_5_SCRUBBED_AND_PUSHED_TO_GITHUB_MAIN
-current_phase: PHASE_28_PUBLIC_REPO_SANITIZATION_COMPLETE
-current_task: git-history-scrubbed-and-force-pushed-ready-for-owner-public-checklist
-last_verified_pipeline: "algorithm_vph_security_legacy_cloud_and_scrubbed_history_suite"
+status: ADR_012_OPT_IN_AUTONOMOUS_OPERATION_IMPLEMENTED
+current_phase: PHASE_29_AUTONOMOUS_CHANNEL_OPERATION
+current_task: explicit-opt-in-autonomy-mode-with-verbatim-source-verification-and-worker-hardening
+last_verified_pipeline: "test:autonomy (22/22), test:security (43/43), test:grounding (14/14), test:provenance (19/19), npm run build (next build OK), python py_compile + node --check OK"
 active_branch: "main"
-primary_workspace_path: "D:\\Projects\\SIMPLYYTR"
-adr_reference: "docs/adr/ADR-011-UNIFIED-STUDIO-UX-AND-CLOUD-24-7-RUNTIME.md"
+primary_workspace_path: "D:\\Projects\\openyoutube"
+adr_reference: "docs/adr/ADR-012-OPT-IN-AUTONOMOUS-CHANNEL-OPERATION.md"
+
+checkpoint_2026_12_27_autonomy:
+  - "New module apps/web/src/app/api/lib/sourceGrounding.ts: SSRF-safe source retrieval (signal URL + Wikipedia API via fetchSafe), readable-text extraction, SHA-256 byte hashing, verbatim quote matching (>=15 chars), HMAC retrieval receipts, fail-closed evaluateAutonomyApproval policy."
+  - "agenticOrchestrator.ts: resolves grounding docs, passes grounding context into buildEvidenceGraph, independently verifies every claim (LLM verified flags ignored), uses verified claims in linter/package, validates contract before status decision, persists SCRIPTED only when settings.autonomyMode==='AUTONOMOUS' && autoPilotEnabled && all gates passed && contract valid && all claims verbatim-verified; otherwise NEEDS_REVIEW; auto-approved packages get packageFingerprint."
+  - "Schema/migration: SystemSettings.autonomyMode String @default(\"SUPERVISED\") (prisma/migrations/1_add_autonomy_mode). /api/settings whitelists + validates autonomyMode (400 on unknown)."
+  - "loop hardening: auto-trigger review-backlog cap (MAX_PENDING_REVIEW_BACKLOG=5) + reports job.status; kaggle video_generator backs off (300s/600s) instead of spinning on 404/held jobs, reads R2/Pexels creds from env and reports missing storage as job failure; cloud_daemon generation pass gated on autoPilotEnabled && AUTONOMOUS && empty queue."
+  - "publishing/analytics: youtubePublisher sets containsSyntheticMedia (default true), selfDeclaredMadeForKids option, checks thumbnail/comment responses, no false 'pinned' claim; analytics no longer fabricates retentionScore from views nor zeroes views on scrape miss; llmClient routes GEMINI_API_KEY to Gemini API (never to Groq)."
+  - "Tests: tests/pipeline/autonomous_operation.test.mjs (22 assertions) wired as npm run test:autonomy and appended to npm test."
+  - "Docs: ADR-012, CLOUD_24_7_DEPLOYMENT.md, OPERATOR_RUNBOOK.md, .env.example updated."
+  - "Known env-limited test failures (pre-existing, unrelated to changes): suites needing DATABASE_URL/local server, missing storage/processed dir, missing local_tools/bin/ffmpeg.exe and media fixtures, Windows-vs-Linux TTS message assertions, phase4b test expecting a local server on :3000."
+  - "Global skills install COMPLETE: 95-entry curated queue run across 3 workers + 3 retry passes (75s/180s/300s/600s timeouts). Skills dir: 52 -> 201. All YouTube-critical categories installed (SEO suite, API/data, clipper, transcripts, Shorts, captions/clipping, thumbnails, faceless, automation, publishing, analytics, downloader/uploader). Final misses (90 names, 20 repos) are: buruviqis88/agent-skills-kit (repo deleted/inaccessible), heygen-com/hyperframes (16 duplicates of OpenCode-native hyperframes skills), and connection-reset/timeout victims of this machine's slow GitHub network with functional equivalents already installed. Retry script preserved: %TEMP%\\opencode\\skills_retry_worker.ps1 + yt_retry_queue.tsv source: yt_skills_*.log parse."
+  - "webhook inline publish hardened after build: requires autoPublishOnline + autoPilotEnabled, honors maxUploadsPerDay, reports publishOutcome/publishError truthfully, records error while leaving job READY; build re-verified OK."
 
 verification_summary:
   github_and_public_readiness:

@@ -152,6 +152,10 @@ model SystemSettings {
   enableSelfLearningAI  Boolean  @default(false)
   autoPilotEnabled      Boolean  @default(false)
   autoPublishOnline     Boolean  @default(false) // Toggle online YouTube publishing vs holding in R2 review queue
+  // Autonomy policy: SUPERVISED (default; every generated job is held for operator review)
+  // or AUTONOMOUS (explicit opt-in; a job is auto-promoted to SCRIPTED only when ALL quality
+  // gates pass and EVERY factual claim is verbatim-verified against retrieved source bytes).
+  autonomyMode          String   @default("SUPERVISED")
 
   // SOTA 2026 Capabilities
   adSafeFilterEnabled   Boolean  @default(true)

@@ -1,5 +1,17 @@
 # Blockers & Technical Limitations
 
+## 00000000. Autonomous Operation (ADR-012) — Remaining External Dependencies
+- **Status:** CODE COMPLETE; live end-to-end run requires provisioning not present in this workspace.
+- **Required for real zero-touch operation:**
+  - `DATABASE_URL` + applied migration `1_add_autonomy_mode` (local `.env` absent, DB not running).
+  - `PIPELINE_SECRET`, LLM key (`GROQ_API_KEY` or `GEMINI_API_KEY`), YouTube OAuth (`YOUTUBE_CLIENT_ID/SECRET` + channel refresh token), and rendering worker env (`R2_*`, `PEXELS_API_KEY`) in the worker runtime — `worker-job` intentionally never returns secrets (enforced by security tests).
+  - GitHub Actions/Kaggle credentials (`GITHUB_PAT`, `KAGGLE_API_TOKEN`) for cloud dispatch loop.
+- **Design limits (by choice, fail-closed):**
+  - Auto-approval only possible when source documents are retrievable (ranking signal URL and/or Wikipedia). Topics without citable retrieved docs stay `NEEDS_REVIEW`.
+  - Real audience retention is not yet available (needs YouTube Analytics API); view scraping no longer writes a fabricated `retentionScore`.
+  - Dashboard auth remains effectively non-interactive (`verifyDashboardAuth` false); settings/approval are driven via Bearer `PIPELINE_SECRET` API calls.
+  - Suite runs in this workspace: `test:autonomy` 22/22, `test:security` 43/43, `test:grounding` 14/14, `test:provenance` 19/19, `npm run build` OK. DB/server/fixture-dependent suites (remediation, pipeline, phase4b, editorial, footage, workflow, legacy, tts, align) fail for pre-existing environment reasons (no DATABASE_URL/local server, missing `storage/processed`, missing `local_tools/bin/ffmpeg.exe` and media fixtures, OS-specific TTS assertions).
+
 ## 0000000. Autonomous Editorial Director & Multi-Domain Content Intelligence (ADR-009 Completed & Verified)
 - **Status:** COMPLETE & VERIFIED. Architecture ratified in [`docs/adr/ADR-009-AUTONOMOUS-EDITORIAL-AND-CONTENT-INTELLIGENCE.md`](file:///d:/Projects/SIMPLYYTR/docs/adr/ADR-009-AUTONOMOUS-EDITORIAL-AND-CONTENT-INTELLIGENCE.md).
 - **Core Capability Transition:** Transformed SIMPLYYTR 2.0 from an isolated single-topic video rendering script into an autonomous YouTube content creation and automation operation.

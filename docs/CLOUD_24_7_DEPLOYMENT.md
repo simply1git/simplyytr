@@ -56,3 +56,30 @@ Standard `YOUTUBE_ACCESS_TOKEN` values expire after **1 hour**. For continuous 2
 - By default, `SystemSettings.autoPublishOnline` is **`false`** (audit-first safety).
 - Queued clips sit safely in **`READY`** status inside PostgreSQL (`RenderJob`).
 - When you are ready for autonomous 24/7 uploads in production, update `SystemSettings` via authenticated settings (`autoPilotEnabled: true`, `autoPublishOnline: true`, `maxUploadsPerDay: 4`). Both [`cloud_daemon.mjs`](../scripts/cloud_daemon.mjs) and `.github/workflows/content_pipeline.yml` invoke `/api/cron/publish` under strict `PIPELINE_SECRET` bearer authentication and enforce `maxUploadsPerDay`.
+
+### Fully Autonomous (Zero-Touch) Mode — Explicit Opt-In
+
+Auto-creation and auto-approval of new videos is gated by
+`SystemSettings.autonomyMode`, which defaults to `"SUPERVISED"` (every job held
+for operator review). See [ADR-012](./adr/ADR-012-OPT-IN-AUTONOMOUS-CHANNEL-OPERATION.md).
+
+To enable zero-touch operation:
+
+```bash
+curl -X POST "$APP_URL/api/settings" \
+  -H "Authorization: Bearer $PIPELINE_SECRET" \
+  -H "Content-Type: application/json" \
+  -d '{"autonomyMode":"AUTONOMOUS","autoPilotEnabled":true,"autoPublishOnline":true,"maxUploadsPerDay":4}'
+```
+
+In `AUTONOMOUS` mode a job is promoted to `SCRIPTED` only when all quality
+gates pass, the content contract validates, and **every** factual claim is
+verbatim-verified against bytes retrieved from a real source document
+(HMAC-signed retrieval receipt). Everything else remains in `NEEDS_REVIEW`.
+
+Workers (`cloud_daemon.mjs`, Kaggle/GitHub `video_generator.py`) must have
+`PIPELINE_SECRET`, `R2_*`, and `PEXELS_API_KEY` in their own environment; these
+secrets are never returned by `/api/pipeline/worker-job`. External LLM key
+(`GROQ_API_KEY` or `GEMINI_API_KEY`) and YouTube OAuth refresh credentials are
+required for end-to-end uploads. Uploads include YouTube's
+`containsSyntheticMedia` disclosure.

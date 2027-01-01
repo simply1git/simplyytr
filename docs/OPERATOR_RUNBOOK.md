@@ -83,8 +83,9 @@ Here is how to create, inspect, approve, render, and review a video:
 
 ### Step 2: Automated Evidence Grounding & Quality Gate
 - The pipeline harvests the topic, extracts factual claims, and evaluates required evidence citations.
+- The pipeline retrieves candidate source documents through the SSRF-safe retriever and checks each factual claim's quote verbatim against the retrieved bytes, minting an HMAC-signed retrieval receipt for matches only.
 - If live external LLM keys are absent, the system **honestly degrades** to deterministic topic-grounded generation (`DETERMINISTIC_TOPIC_DEMO`).
-- The Strict Quality Gate automatically holds the job in **`NEEDS_REVIEW`** status to prevent ungrounded autonomous publishing.
+- The Strict Quality Gate holds the job in **`NEEDS_REVIEW`** status by default to prevent ungrounded autonomous publishing. Only when an operator explicitly sets `autonomyMode = "AUTONOMOUS"` (with `autoPilotEnabled = true`) AND every quality gate passes AND every factual claim is verbatim-verified may a job be auto-promoted to `SCRIPTED` (see `docs/adr/ADR-012-OPT-IN-AUTONOMOUS-CHANNEL-OPERATION.md`).
 
 ### Step 3: Inspect Evidence in the Command Center
 1. In the **Pipeline Job Execution Queue**, find your job.

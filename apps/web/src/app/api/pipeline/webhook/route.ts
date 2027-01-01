@@ -144,58 +144,101 @@ export async function POST(request: NextRequest) {
       message: `Render Complete & Stored in R2: (Job ${jobId.slice(-8)}) -> Video: ${videoUrl || 'N/A'}`
     });
 
-    // If Online Auto-Publish switch is enabled, publish immediately via YouTube Data API v3
-    const shouldPublish = (settings?.autoPublishOnline ?? false) && videoUrl;
-    if (shouldPublish) {
-      try {
-        const { publishToYouTubeDataApi } = await import('../../lib/youtubePublisher');
-        const pubResult = await publishToYouTubeDataApi({
-          videoUrl,
-          thumbnailUrl: thumbnailUrl || undefined,
-          title: existingJob.generatedTitle || `Viral: ${existingJob.topic} #shorts`,
-          description: existingJob.generatedDescription || `Check out ${existingJob.topic}! #shorts`,
-          tags: existingJob.generatedTags || ['shorts', 'viral'],
-          pinnedCommentText: existingJob.pinnedCommentText || undefined,
-          privacyStatus: 'public'
+    // If Online Auto-Publish switch is enabled, publish immediately via YouTube Data API v3.
+    // Same fail-closed guards as /api/cron/publish: requires BOTH autoPublishOnline and
+    // autoPilotEnabled, and honors maxUploadsPerDay. A failed publish is reported truthfully
+    // and the job stays READY for scheduled retry.
+    type InlinePublishOutcome = 'not_requested' | 'pilot_disabled' | 'quota_exceeded' | 'published' | 'failed';
+    let publishOutcome: InlinePublishOutcome = 'not_requested';
+    let publishError: string | undefined;
+
+    if ((settings?.autoPublishOnline ?? false) && videoUrl) {
+      if (!(settings?.autoPilotEnabled ?? false)) {
+        publishOutcome = 'pilot_disabled';
+      } else {
+        const maxPerDay = Math.max(1, settings?.maxUploadsPerDay || 4);
+        const since24h = new Date(Date.now() - 24 * 60 * 60 * 1000);
+        const uploadedToday = await prisma.renderJob.count({
+          where: { status: 'UPLOADED', uploadedAt: { gte: since24h } },
         });
 
-        if (pubResult.success && pubResult.youtubeVideoId) {
+        if (uploadedToday >= maxPerDay) {
+          publishOutcome = 'quota_exceeded';
+          publishError = `Daily upload limit reached (${uploadedToday}/${maxPerDay})`;
+        } else {
+          try {
+            const { publishToYouTubeDataApi } = await import('../../lib/youtubePublisher');
+            const pubResult = await publishToYouTubeDataApi({
+              videoUrl,
+              thumbnailUrl: thumbnailUrl || undefined,
+              title: existingJob.generatedTitle || `Viral: ${existingJob.topic} #shorts`,
+              description: existingJob.generatedDescription || `Check out ${existingJob.topic}! #shorts`,
+              tags: existingJob.generatedTags || ['shorts', 'viral'],
+              pinnedCommentText: existingJob.pinnedCommentText || undefined,
+              privacyStatus: 'public'
+            });
+
+            if (pubResult.success && pubResult.youtubeVideoId) {
+              publishOutcome = 'published';
+              await prisma.renderJob.update({
+                where: { id: jobId },
+                data: {
+                  status: 'UPLOADED',
+                  publishedYoutubeId: pubResult.youtubeVideoId,
+                  uploadedAt: new Date(),
+                  error: null,
+                  statusMessage: `Uploaded to YouTube (${pubResult.youtubeVideoId})`
+                }
+              });
+
+              logSystemEvent({
+                level: 'SUCCESS',
+                stage: 'PUBLISHING',
+                jobId,
+                message: `YouTube Upload Success: (Job ${jobId.slice(-8)}) -> https://youtube.com/shorts/${pubResult.youtubeVideoId}`
+              });
+
+              return Response.json({ status: 'published', jobId, youtubeVideoId: pubResult.youtubeVideoId, message: 'Video rendered and published autonomously to YouTube!' });
+            }
+
+            publishOutcome = 'failed';
+            publishError = pubResult.error || 'YouTube publisher returned an unsuccessful result';
+          } catch (pubErr: any) {
+            publishOutcome = 'failed';
+            publishError = String(pubErr?.message || pubErr);
+          }
+
+          console.warn('[Pipeline Webhook] Auto-publish failed:', publishError);
           await prisma.renderJob.update({
             where: { id: jobId },
             data: {
-              status: 'UPLOADED',
-              publishedYoutubeId: pubResult.youtubeVideoId,
-              uploadedAt: new Date(),
-              error: null
+              error: `Auto-publish failed: ${publishError}`,
+              statusMessage: 'Render complete; auto-publish failed (READY for scheduled retry)'
             }
-          });
-
+          }).catch(() => null);
           logSystemEvent({
-            level: 'SUCCESS',
+            level: 'WARN',
             stage: 'PUBLISHING',
             jobId,
-            message: `YouTube Upload Success: (Job ${jobId.slice(-8)}) -> https://youtube.com/shorts/${pubResult.youtubeVideoId}`
+            message: `Auto-publish failed (job remains READY): ${publishError}`
           });
-
-          return Response.json({ status: 'published', jobId, youtubeVideoId: pubResult.youtubeVideoId, message: 'Video rendered and published autonomously to YouTube!' });
         }
-      } catch (pubErr) {
-        console.warn('[Pipeline Webhook] Auto-publish non-fatal error:', pubErr);
-        logSystemEvent({
-          level: 'WARN',
-          stage: 'PUBLISHING',
-          jobId,
-          message: `Auto-publish warning: ${String(pubErr)}`
-        });
       }
     }
+
+    const messages: Record<Exclude<InlinePublishOutcome, 'published'>, string> = {
+      not_requested: 'Video rendered successfully and stored in R2. Online auto-publishing is disabled (ready for operator review or scheduled publish).',
+      pilot_disabled: 'Video rendered and stored in R2. Auto-publish skipped because autoPilotEnabled is disabled.',
+      quota_exceeded: `Video rendered and stored in R2. Auto-publish skipped: ${publishError || 'daily upload limit reached'}.`,
+      failed: `Video rendered and stored in R2, but auto-publish failed: ${publishError || 'unknown error'}. Job remains READY for retry.`,
+    };
 
     return Response.json({
       status: 'ready',
       jobId,
-      message: shouldPublish
-        ? 'Video rendered and published.'
-        : 'Video rendered successfully and stored in R2. Online auto-publishing is currently paused (ready for 1-click publishing).'
+      publishOutcome,
+      ...(publishError ? { publishError } : {}),
+      message: messages[publishOutcome as Exclude<InlinePublishOutcome, 'published'>]
     });
   } catch (err) {
     console.error('[Pipeline Webhook] Error:', err);

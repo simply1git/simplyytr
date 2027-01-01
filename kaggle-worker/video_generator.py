@@ -1037,13 +1037,41 @@ def main():
                 timeout=45
             )
             if config_res.status_code == 404:
-                logging.info("No pending jobs found. Generating a new one via Auto-Trigger...")
+                logging.info("No pending jobs found. Requesting a new job via Auto-Trigger...")
                 res = requests.post(
                     f"{VERCEL_URL}/api/pipeline/auto-trigger", 
                     headers={"Authorization": f"Bearer {PIPELINE_SECRET}", "x-worker-version": "36"},
-                    timeout=60
+                    timeout=120
                 )
+                if res.status_code == 403:
+                    logging.info("Auto-pilot is disabled on the server. Sleeping 300s before checking for leased jobs again.")
+                    time.sleep(300)
+                    continue
+                if res.status_code == 429:
+                    logging.info("Auto-trigger is rate-limited. Sleeping 300s before retrying.")
+                    time.sleep(300)
+                    continue
                 res.raise_for_status()
+                try:
+                    trigger_data = res.json()
+                except Exception:
+                    trigger_data = {}
+
+                triggered_job = trigger_data.get('job') or {}
+                triggered_status = triggered_job.get('status')
+                if trigger_data.get('status') == 'paused' or triggered_status != 'SCRIPTED':
+                    # Either no new job was created (review backlog cap or policy hold)
+                    # or the job was held for operator review. Do NOT spin: back off
+                    # so we neither create an unbounded queue nor burn LLM credits.
+                    wait_seconds = 300 if trigger_data.get('status') == 'paused' else 600
+                    logging.info(
+                        f"Auto-trigger did not yield a renderable SCRIPTED job "
+                        f"(status={triggered_status}, message={trigger_data.get('message', 'n/a')}). "
+                        f"Sleeping {wait_seconds}s."
+                    )
+                    time.sleep(wait_seconds)
+                    continue
+
                 config_res = requests.get(
                     f"{VERCEL_URL}/api/pipeline/worker-job", 
                     headers={"Authorization": f"Bearer {PIPELINE_SECRET}", "x-worker-version": "36"},
@@ -1073,17 +1101,31 @@ def main():
         voice = job.get('voiceName', 'en-US-GuyNeural')
         title = job.get('generatedTitle', 'Video Thumbnail')
         
-        pexels_key = config.get('pexels_api_key')
-        webhook_url = config.get('webhook_url')
+        # Credentials are resolved from process env first (never exposed by worker-job,
+        # which returns only benign config). Config payload values remain supported for
+        # backwards compatibility with legacy worker deployments.
+        pexels_key = config.get('pexels_api_key') or os.environ.get('PEXELS_API_KEY')
+        webhook_url = config.get('webhook_url') or f"{VERCEL_URL.rstrip('/')}/api/pipeline/webhook"
         webhook_secret = PIPELINE_SECRET
         
         r2_config = {
-            'account_id': config.get('r2_account_id'),
-            'access_key': config.get('r2_access_key_id'),
-            'secret_key': config.get('r2_secret_access_key'),
-            'bucket': config.get('r2_bucket_name'),
-            'public_url': config.get('r2_public_url')
+            'account_id': config.get('r2_account_id') or os.environ.get('R2_ACCOUNT_ID'),
+            'access_key': config.get('r2_access_key_id') or os.environ.get('R2_ACCESS_KEY_ID'),
+            'secret_key': config.get('r2_secret_access_key') or os.environ.get('R2_SECRET_ACCESS_KEY'),
+            'bucket': config.get('r2_bucket_name') or os.environ.get('R2_BUCKET_NAME'),
+            'public_url': config.get('r2_public_url') or os.environ.get('R2_PUBLIC_URL')
         }
+        missing_r2 = [k for k, v in r2_config.items() if k != 'public_url' and not v]
+        if missing_r2:
+            error_msg = (
+                f"WORKER_STORAGE_UNCONFIGURED: R2 storage is not configured for this worker "
+                f"(missing: {', '.join(missing_r2)}). Set R2_* environment variables in the worker runtime."
+            )
+            logging.error(error_msg)
+            send_webhook(webhook_url, {"jobId": job_id, "error": error_msg}, webhook_secret)
+            logging.info("Sleeping 120s after reporting job failure to the server...")
+            time.sleep(120)
+            continue
 
         temp_dir = "./temp_assets"
         cleanup_temp_dir(temp_dir)

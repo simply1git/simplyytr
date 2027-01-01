@@ -21,6 +21,7 @@ export async function GET() {
         defaultVideoStyle: 'PRODUCT_FIND',
         autoPilotEnabled: false,
         autoPublishOnline: false,
+        autonomyMode: 'SUPERVISED',
         enableSelfLearningAI: true,
         adSafeFilterEnabled: true,
         trendJackingEnabled: true,
@@ -43,7 +44,7 @@ export async function POST(request: NextRequest) {
     // Allowed fields whitelist for SystemSettings
     const allowedKeys = [
       'targetNiche', 'targetChannels', 'copyPasteMode', 'geminiTone',
-      'enableSelfLearningAI', 'autoPilotEnabled', 'autoPublishOnline', 'adSafeFilterEnabled',
+      'enableSelfLearningAI', 'autoPilotEnabled', 'autoPublishOnline', 'autonomyMode', 'adSafeFilterEnabled',
       'trendJackingEnabled', 'rlyaLearningRate', 'renderEngine',
       'defaultVideoStyle', 'amazonAssociateTag', 'customAffiliatePrefix',
       'enableGlowCaptions', 'enableSplitScreen', 'enableCinematicLut',
@@ -58,6 +59,15 @@ export async function POST(request: NextRequest) {
     for (const key of allowedKeys) {
       if (body[key] !== undefined) {
         updateData[key] = body[key];
+      }
+    }
+
+    // Autonomy policy is strictly validated; unknown values fail closed (400).
+    if (updateData.autonomyMode !== undefined) {
+      if (typeof updateData.autonomyMode !== 'string' || !['SUPERVISED', 'AUTONOMOUS'].includes(updateData.autonomyMode)) {
+        return Response.json({
+          error: 'Invalid autonomyMode: must be "SUPERVISED" or "AUTONOMOUS".'
+        }, { status: 400 });
       }
     }
 

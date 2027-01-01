@@ -17,7 +17,15 @@ import { getCircuitStatus, recordCircuitSuccess, recordCircuitFailure } from './
 import { ScriptPackage } from './schemas';
 import { logSystemEvent } from './logStore';
 import { generateTopicGroundedPackage } from './topicGroundedGenerator';
-import { validateContentPackage, deriveCaptionsFromSegments, type ContentPackage, type NarrationSegment, type FactualClaim } from './contentContract';
+import { validateContentPackage, computePackageFingerprint, deriveCaptionsFromSegments, type ContentPackage, type NarrationSegment, type FactualClaim } from './contentContract';
+import {
+  resolveTopicGroundingDocuments,
+  formatGroundingDocsForPrompt,
+  buildVerifiedClaims,
+  evaluateAutonomyApproval,
+  type ClaimDraft
+} from './sourceGrounding';
+import type { ClaimSet } from './schemas';
 
 export interface AgenticExecutionTrace {
   runId: string;
@@ -26,12 +34,14 @@ export interface AgenticExecutionTrace {
   topicSelected: string;
   niche: string;
   evidenceClaimsCount: number;
+  evidenceVerifiedCount: number;
   banditStrategy: string;
   isExploration: boolean;
   adversaryGrade: string;
   predictedAPV: string;
   criticScore: number;
   passedAllGates: boolean;
+  autoApproved: boolean;
   blockReasons: string[];
   circuitStatus: string;
   jobCreatedId?: string;
@@ -64,12 +74,14 @@ export async function executePeakAgenticRun(options: {
         topicSelected: 'None',
         niche: 'None',
         evidenceClaimsCount: 0,
+        evidenceVerifiedCount: 0,
         banditStrategy: 'NONE',
         isExploration: false,
         adversaryGrade: 'N/A',
         predictedAPV: '0%',
         criticScore: 0,
         passedAllGates: false,
+        autoApproved: false,
         blockReasons: [`Circuit Breaker Open: ${circuit.pauseReason || 'Rate limit / upstream failure'}`],
         circuitStatus: 'OPEN',
         executionTimeMs: Date.now() - startTime
@@ -109,12 +121,57 @@ export async function executePeakAgenticRun(options: {
       message: `Trend Harvested: "${selectedTopic}" [Niche: ${selectedNiche}] (Est. APV: ${opportunity.estimatedAPV}, Tier: ${opportunity.rpmTier})`
     });
 
-    // 5. Evidence Graph Grounding: Deconstruct topic into verified claims
-    const claimSet = await buildEvidenceGraph(selectedTopic, selectedNiche, opportunity.sourceSignal?.summary, sourceUrl, sourceTitle);
+    // 4b. Resolve & fetch real source documents (SSRF-safe) for evidence verification
+    const groundingDocs = await resolveTopicGroundingDocuments(
+      selectedTopic,
+      opportunity.sourceSignal
+        ? { url: opportunity.sourceSignal.url, title: opportunity.sourceSignal.title, summary: opportunity.sourceSignal.summary }
+        : undefined
+    );
+    const groundingContext = formatGroundingDocsForPrompt(groundingDocs);
     logSystemEvent({
-      level: claimSet.degraded ? 'WARN' : 'INFO',
+      level: groundingDocs.length > 0 ? 'INFO' : 'WARN',
       stage: 'EVIDENCE',
-      message: `Evidence Graph built: ${claimSet.claims.length} claims extracted (${claimSet.claims.filter(c => c.verified).length} grounded with URLs).`
+      message: groundingDocs.length > 0
+        ? `Retrieved ${groundingDocs.length} source document(s) for verbatim claim verification: ${groundingDocs.map(d => d.publisher).join(', ')}`
+        : 'No source documents could be retrieved; claims cannot be verbatim-verified (fail-closed).'
+    });
+
+    // 5. Evidence Graph Grounding: Deconstruct topic into candidate claims
+    const claimSet = await buildEvidenceGraph(selectedTopic, selectedNiche, opportunity.sourceSignal?.summary, sourceUrl, sourceTitle, groundingContext);
+
+    // 5b. Independent Claim Verification: only quotes found verbatim in retrieved source bytes are verified.
+    // LLM-provided "verified" flags and URLs are never trusted.
+    const claimDrafts: ClaimDraft[] = claimSet.claims.map((c, i) => ({
+      id: c.id || `claim-${i + 1}`,
+      claimText: c.claimText,
+      sourceTitle: c.sourceTitle,
+      sourceUrl: c.sourceUrl,
+      exactQuote: c.exactQuote,
+    }));
+    const verifiedSet = buildVerifiedClaims(claimDrafts, groundingDocs);
+    const effectiveClaimSet: ClaimSet = {
+      ...claimSet,
+      degraded: claimSet.degraded || verifiedSet.verifiedCount === 0,
+      error: claimSet.error || (verifiedSet.verifiedCount === 0
+        ? 'No claim quote could be verified verbatim against retrieved source documents'
+        : undefined),
+      claims: claimSet.claims.map((c, i) => {
+        const verifiedClaim = verifiedSet.claims[i];
+        return {
+          ...c,
+          sourceUrl: verifiedClaim.sourceUrl || '',
+          sourceTitle: verifiedClaim.sourceRef,
+          exactQuote: verifiedClaim.supportingExcerpt,
+          verified: verifiedClaim.verified,
+          confidence: verifiedClaim.verified ? c.confidence : Math.min(c.confidence, 0.5),
+        };
+      }),
+    };
+    logSystemEvent({
+      level: verifiedSet.allVerified ? 'INFO' : 'WARN',
+      stage: 'EVIDENCE',
+      message: `Evidence Graph built: ${verifiedSet.totalCount} claim(s) extracted, ${verifiedSet.verifiedCount} verbatim-verified against ${groundingDocs.length} retrieved source document(s).`
     });
 
     // 6. Multi-Stage AI Generation with Head-to-Head Angle Battle
@@ -124,7 +181,7 @@ export async function executePeakAgenticRun(options: {
       selectedStyle,
       options.settings,
       bandit.selectedStrategy,
-      claimSet
+      effectiveClaimSet
     );
     logSystemEvent({
       level: 'AGENT',
@@ -133,7 +190,7 @@ export async function executePeakAgenticRun(options: {
     });
 
     // 7. Claim-Linter Pass: Verify every assertive sentence is backed by evidence
-    const linterResult = await lintScriptAgainstClaims(rawPackage.fullNarrationText, claimSet);
+    const linterResult = await lintScriptAgainstClaims(rawPackage.fullNarrationText, effectiveClaimSet);
     logSystemEvent({
       level: linterResult.passed ? 'SUCCESS' : 'WARN',
       stage: 'LINTER',
@@ -164,6 +221,9 @@ export async function executePeakAgenticRun(options: {
     if (claimSet.degraded) {
       blockReasons.push(`Evidence Graph Degraded: ${claimSet.error || 'Failed to verify factual claims'}`);
     }
+    if (!verifiedSet.allVerified) {
+      blockReasons.push(`Evidence Verification: ${verifiedSet.verifiedCount}/${verifiedSet.totalCount} claims matched a verbatim quote in retrieved source bytes (all claims must be verified).`);
+    }
     if (!linterResult.passed) {
       blockReasons.push(linterResult.blockReason || 'Claim-Linter detected ungrounded assertions.');
     }
@@ -178,7 +238,6 @@ export async function executePeakAgenticRun(options: {
     }
 
     const passedAllGates = blockReasons.length === 0;
-    const jobStatus = 'NEEDS_REVIEW';
 
     // 11. Construct Topic-Grounded Content Package (Phase 4B Single Content Contract)
     let contentPkg: ContentPackage;
@@ -250,18 +309,10 @@ export async function executePeakAgenticRun(options: {
         }
       ];
 
-      const claims: FactualClaim[] = claimSet.claims.map((c: any, i: number) => ({
-        id: c.id || `claim-${i + 1}`,
-        claimText: c.claimText,
-        sourceRef: c.sourceTitle || c.sourceUrl || 'Research Signal',
-        sourceUrl: c.sourceUrl || '',
-        verified: false, // AI generation cannot assert verified: true without verifiable retrieval receipt
-        evidenceStatus: c.sourceUrl ? 'source_located' : 'unverified',
-        supportingExcerpt: c.supportingExcerpt || undefined,
-        excerptType: c.supportingExcerpt ? 'authored_summary' : 'unmatched_excerpt',
-        retrievalStatus: 'NOT_ATTEMPTED',
-        verificationNotes: c.verificationNotes || (c.sourceUrl ? `Source identified by LLM research agent: ${c.sourceUrl}. Requires independent retrieval and operator review.` : 'Unverified claim candidate from AI generation.')
-      }));
+      // Claims come exclusively from independent retrieval verification:
+      // verified:true + evidence_recorded + HMAC retrievalReceipt only when the
+      // quote was matched verbatim against bytes retrieved from the source URL.
+      const claims: FactualClaim[] = verifiedSet.claims;
 
       contentPkg = {
         version: '1.0.0',
@@ -286,7 +337,7 @@ export async function executePeakAgenticRun(options: {
           source: 'AI Pipeline Engine (Groq/Gemini Multi-Stage)',
           generatorMode: 'AI_DIRECT',
           license: 'Proprietary Channel License',
-          verified: false
+          verified: verifiedSet.allVerified
         },
         reviewStatus: 'NEEDS_REVIEW',
         qualityProfile: options.qualityProfile || 'STANDARD'
@@ -297,6 +348,36 @@ export async function executePeakAgenticRun(options: {
     if (!validation.valid) {
       blockReasons.push(...validation.errors);
     }
+
+    // 11b. Autonomy policy (opt-in, fail-closed by default):
+    // Only an explicit settings.autonomyMode === 'AUTONOMOUS' + autoPilotEnabled=true,
+    // with every quality gate passed, a contract-valid package, and every factual claim
+    // verbatim-verified against retrieved source bytes, may auto-promote to SCRIPTED.
+    const policyDecision = evaluateAutonomyApproval({
+      passedAllGates: passedAllGates && validation.valid,
+      allClaimsVerified: verifiedSet.allVerified,
+      contractValid: validation.valid,
+      autonomyMode: options.settings?.autonomyMode,
+      autoPilotEnabled: options.settings?.autoPilotEnabled,
+      totalClaims: verifiedSet.totalCount
+    });
+
+    let autoApproved = false;
+    let packageFingerprint: string | null = null;
+    if (policyDecision.autoApproved) {
+      const approvedCandidate: ContentPackage = { ...contentPkg, reviewStatus: 'APPROVED' };
+      const approvedValidation = validateContentPackage(approvedCandidate);
+      if (approvedValidation.valid) {
+        packageFingerprint = computePackageFingerprint(approvedCandidate);
+        (approvedCandidate as any).packageFingerprint = packageFingerprint;
+        contentPkg = approvedCandidate;
+        autoApproved = true;
+      } else {
+        blockReasons.push(...approvedValidation.errors);
+      }
+    }
+
+    const jobStatus = autoApproved ? 'SCRIPTED' : 'NEEDS_REVIEW';
 
     // 12. Persist into Database RenderJob
     const job = await prisma.renderJob.create({
@@ -320,17 +401,24 @@ export async function executePeakAgenticRun(options: {
         contentIdRiskScore: rawPackage.compliance.riskScore,
         adSafeReplacements: rawPackage.compliance.replacements,
         renderEngine: options.settings?.renderEngine || 'KAGGLE',
-        scriptedAt: new Date()
+        scriptedAt: autoApproved ? new Date() : null,
+        statusMessage: autoApproved
+          ? `Auto-approved under AUTONOMOUS policy [fp:${(packageFingerprint || '').slice(0, 16)}]`
+          : `Held for review (autonomy: ${policyDecision.reason})`
       }
     });
 
+    const heldReason = passedAllGates && blockReasons.length === 0
+      ? `autonomy policy: ${policyDecision.reason}`
+      : blockReasons.join('; ');
+
     logSystemEvent({
-      level: passedAllGates ? 'SUCCESS' : 'WARN',
+      level: autoApproved ? 'SUCCESS' : 'WARN',
       stage: 'GATE',
       jobId: job.id,
-      message: passedAllGates
-        ? `Strict Quality Gate: APPROVED (Job ${job.id.slice(-8)} status: SCRIPTED -> Ready for GPU Render)`
-        : `Strict Quality Gate: HELD FOR REVIEW (Job ${job.id.slice(-8)} status: NEEDS_REVIEW -> ${blockReasons.join('; ')})`
+      message: autoApproved
+        ? `Strict Quality Gate: AUTO-APPROVED (Job ${job.id.slice(-8)} status: SCRIPTED -> Ready for Render) | ${policyDecision.reason}`
+        : `Strict Quality Gate: HELD FOR REVIEW (Job ${job.id.slice(-8)} status: NEEDS_REVIEW -> ${heldReason})`
     });
 
     recordCircuitSuccess();
@@ -338,17 +426,19 @@ export async function executePeakAgenticRun(options: {
     const trace: AgenticExecutionTrace = {
       runId,
       timestamp: new Date().toISOString(),
-      stage: passedAllGates ? 'READY_FOR_RENDER_DISPATCH' : 'ROUTED_TO_REVIEW_QUEUE',
+      stage: autoApproved ? 'READY_FOR_RENDER_DISPATCH' : 'ROUTED_TO_REVIEW_QUEUE',
       topicSelected: selectedTopic,
       niche: selectedNiche,
-      evidenceClaimsCount: claimSet.claims.filter(c => c.verified).length,
+      evidenceClaimsCount: verifiedSet.verifiedCount,
+      evidenceVerifiedCount: verifiedSet.verifiedCount,
       banditStrategy: bandit.selectedStrategy,
       isExploration: bandit.isExploration,
       adversaryGrade: adversary.hookVelocityGrade,
       predictedAPV: retentionSim.averagePercentageViewed,
       criticScore: rawPackage.rubric.overallScore,
-      passedAllGates,
-      blockReasons,
+      passedAllGates: passedAllGates && validation.valid,
+      autoApproved,
+      blockReasons: autoApproved ? blockReasons : (blockReasons.length > 0 ? blockReasons : [policyDecision.reason]),
       circuitStatus: 'CLOSED',
       jobCreatedId: job.id,
       executionTimeMs: Date.now() - startTime
@@ -364,8 +454,8 @@ export async function executePeakAgenticRun(options: {
         claimIdsMapped: linterResult.mappedClaims,
         adversary,
         retentionSim,
-        degraded: !passedAllGates,
-        blockReason: passedAllGates ? undefined : blockReasons.join(' | ')
+        degraded: !passedAllGates || !validation.valid,
+        blockReason: autoApproved ? undefined : heldReason
       }
     };
 
@@ -382,12 +472,14 @@ export async function executePeakAgenticRun(options: {
         topicSelected: 'Unknown',
         niche: 'Unknown',
         evidenceClaimsCount: 0,
+        evidenceVerifiedCount: 0,
         banditStrategy: 'NONE',
         isExploration: false,
         adversaryGrade: 'F',
         predictedAPV: '0%',
         criticScore: 0,
         passedAllGates: false,
+        autoApproved: false,
         blockReasons: [error.message || 'Fatal execution failure'],
         circuitStatus: (await getCircuitStatus()).status,
         executionTimeMs: Date.now() - startTime

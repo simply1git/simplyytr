@@ -55,15 +55,17 @@ export async function GET(request: NextRequest) {
       if (!job.publishedYoutubeId) continue;
 
       const currentViews = await fetchYoutubeViews(job.publishedYoutubeId);
-      if (currentViews > 0 || currentViews !== job.views) {
-        // Calculate dynamic retention score based on view volume
-        const retentionScore = Math.min(100, Math.round((currentViews / 1000) * 10 * 10) / 10);
-
+      // Only persist a successfully parsed, positive view count. A 0 result means
+      // the public page did not expose a count (blocked/consent/parse failure) and
+      // must never overwrite previously recorded views.
+      if (currentViews > 0 && currentViews !== job.views) {
+        // NOTE: retentionScore is NOT derived from views. Audience retention
+        // requires the YouTube Analytics API (averageViewPercentage) and is left
+        // untouched until real retention data is available.
         await prisma.renderJob.update({
           where: { id: job.id },
           data: {
             views: currentViews,
-            retentionScore: retentionScore,
             analyticsSyncedAt: new Date()
           }
         });

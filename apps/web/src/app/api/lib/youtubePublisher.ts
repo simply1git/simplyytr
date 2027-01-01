@@ -23,6 +23,10 @@ export interface YouTubePublishOptions {
   channelAccessToken?: string;
   channelRefreshToken?: string;
   categoryId?: string;
+  /** YouTube altered/synthetic content disclosure (default true for AI-generated media). */
+  containsSyntheticMedia?: boolean;
+  /** COPPA declaration; must reflect the actual audience. Defaults to false (not made for kids). */
+  selfDeclaredMadeForKids?: boolean;
 }
 
 export interface PublishResult {
@@ -242,7 +246,9 @@ export async function publishToYouTubeDataApi(options: YouTubePublishOptions): P
       },
       status: {
         privacyStatus: options.privacyStatus || 'public',
-        selfDeclaredMadeForKids: false,
+        selfDeclaredMadeForKids: options.selfDeclaredMadeForKids ?? false,
+        // Required disclosure for realistic altered/synthetic content on YouTube.
+        containsSyntheticMedia: options.containsSyntheticMedia ?? true,
       },
     };
     if (options.scheduledPublishTime) {
@@ -294,7 +300,7 @@ export async function publishToYouTubeDataApi(options: YouTubePublishOptions): P
     if (options.thumbnailUrl && videoId) {
       try {
         const { buffer: thumbBuffer, contentType: thumbType } = await loadMediaBuffer(options.thumbnailUrl);
-        await fetch(`https://www.googleapis.com/upload/youtube/v3/thumbnails/set?videoId=${videoId}`, {
+        const thumbRes = await fetch(`https://www.googleapis.com/upload/youtube/v3/thumbnails/set?videoId=${videoId}`, {
           method: 'POST',
           headers: {
             Authorization: `Bearer ${accessToken}`,
@@ -302,7 +308,11 @@ export async function publishToYouTubeDataApi(options: YouTubePublishOptions): P
           },
           body: thumbBuffer,
         });
-        console.log(`[YouTubePublisher] Thumbnail uploaded for ${videoId}`);
+        if (thumbRes.ok) {
+          console.log(`[YouTubePublisher] Thumbnail uploaded for ${videoId}`);
+        } else {
+          console.warn(`[YouTubePublisher] Thumbnail upload rejected (${thumbRes.status}): ${await thumbRes.text().catch(() => '')}`);
+        }
       } catch (thumbErr) {
         console.warn(`[YouTubePublisher] Thumbnail upload non-fatal error: ${thumbErr}`);
       }
@@ -333,7 +343,9 @@ export async function publishToYouTubeDataApi(options: YouTubePublishOptions): P
         if (commentRes.ok) {
           const commentData = await commentRes.json();
           commentId = commentData.id;
-          console.log(`[YouTubePublisher] First comment posted: ${commentId}`);
+          console.log(`[YouTubePublisher] First comment posted (not auto-pinned; YouTube Data API has no pin endpoint): ${commentId}`);
+        } else {
+          console.warn(`[YouTubePublisher] First comment rejected (${commentRes.status}): ${await commentRes.text().catch(() => '')}`);
         }
       } catch (commentErr) {
         console.warn(`[YouTubePublisher] Comment post non-fatal error: ${commentErr}`);

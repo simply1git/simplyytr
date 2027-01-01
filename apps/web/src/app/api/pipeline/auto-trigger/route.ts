@@ -56,6 +56,19 @@ export async function POST(request: NextRequest) {
       return Response.json({ error: 'Auto-pilot is disabled' }, { status: 403 });
     }
 
+    // Fail-safe review backlog cap: never let a worker auto-trigger loop flood the
+    // database (or burn LLM credits) with unbounded NEEDS_REVIEW jobs.
+    const maxReviewBacklogRaw = parseInt(process.env.MAX_PENDING_REVIEW_BACKLOG || '5', 10);
+    const maxReviewBacklog = Number.isFinite(maxReviewBacklogRaw) && maxReviewBacklogRaw > 0 ? maxReviewBacklogRaw : 5;
+    const reviewBacklog = await prisma.renderJob.count({ where: { status: 'NEEDS_REVIEW' } });
+    if (reviewBacklog >= maxReviewBacklog) {
+      return Response.json({
+        status: 'paused',
+        message: `Review backlog full (${reviewBacklog} job(s) awaiting operator review). Not generating another job.`,
+        job: null
+      });
+    }
+
     // Fetch live trends from Google Trends RSS
     const trendingTopics = await fetchTrendingTopics();
     const trendsContext = trendingTopics.length > 0
@@ -130,6 +143,7 @@ INSTRUCTION: Adapt your hook structure and title style to match the pacing and v
         : `Peak agentic job generated and held for review: "${job?.topic}"`,
       job: {
         id: job?.id,
+        status: job?.status,
         topic: job?.topic,
         scriptHook: job?.scriptHook,
         scriptBody: job?.scriptBody,

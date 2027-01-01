@@ -16,8 +16,23 @@ export async function buildEvidenceGraph(
   niche: string,
   rawContext: string = '',
   sourceUrl?: string,
-  sourceTitle?: string
+  sourceTitle?: string,
+  groundingContext: string = ''
 ): Promise<ClaimSet> {
+  const groundingSection = groundingContext && groundingContext.trim().length > 0
+    ? `
+RETRIEVED SOURCE DOCUMENTS (fetched and hashed by the pipeline; use ONLY these for facts and quotes):
+${groundingContext}
+
+STRICT EVIDENCE RULES:
+- Every claim must be directly supported by one of the RETRIEVED SOURCE DOCUMENTS above.
+- "exactQuote" MUST be copied VERBATIM (at least 20 characters, exact wording) from that document's TEXT.
+- "sourceUrl" MUST be the exact URL of the document containing the quote.
+- "sourceTitle" must be that document's title.
+- Do NOT invent facts, numbers, quotes, or URLs that are not present in the documents.
+`
+    : '';
+
   const prompt = `
 Extract 3 to 5 discrete, verifiable, factual claims from this topic and context.
 TOPIC: "${topic}"
@@ -25,8 +40,9 @@ NICHE: "${niche}"
 SOURCE URL: "${sourceUrl || 'N/A'}"
 SOURCE TITLE: "${sourceTitle || topic}"
 RAW CONTEXT: "${rawContext || topic}"
-
+${groundingSection}
 Every claim must represent a specific, verifiable fact, mechanism, or real-world problem statement.
+When retrieved source documents are provided, prefer claims that quote them verbatim.
 Return JSON matching this exact structure:
 {
   "topic": "${topic}",
