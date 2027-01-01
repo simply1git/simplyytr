@@ -6,7 +6,7 @@
   },
   "source_of_truth": {
     "spec_hash_sha256": "b59ef0a5e4c11ccbe6c1e62539e75b65d97872353c8df59397948cc4ba6ff78f",
-    "git_commit": "188ae0c",
+    "git_commit": "9187c8f",
     "git_branch": "main"
   },
   "builder": {
