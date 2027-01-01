@@ -1286,4 +1286,37 @@ test('21. Kaggle/external worker pull queue, R2 upload proxy & fail-job endpoint
   );
   assert.equal(failRes.status, 200);
   assert.equal(jobs[0].status, 'FAILED');
+
+  // Personal DM strips message_thread_id; forum supergroup (-100...) preserves it
+  const sentPayloads = [];
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async (_url, init = {}) => {
+    sentPayloads.push(JSON.parse(init.body));
+    return new Response(JSON.stringify({ ok: true, result: { message_id: 9 } }), {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+    });
+  };
+  try {
+    await worker.fetch(
+      new Request('https://worker.test/api/webhook/render-complete', {
+        method: 'POST',
+        headers: { ...auth, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ jobId: 'job_dm', title: 'DM Alert', topicThreadId: 108 }),
+      }),
+      { ...env, TELEGRAM_BOT_TOKEN: '123:abc', TELEGRAM_OPERATOR_CHAT_ID: '8776611930' }
+    );
+    await worker.fetch(
+      new Request('https://worker.test/api/webhook/render-complete', {
+        method: 'POST',
+        headers: { ...auth, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ jobId: 'job_fg', title: 'Forum Alert', topicThreadId: 108 }),
+      }),
+      { ...env, TELEGRAM_BOT_TOKEN: '123:abc', TELEGRAM_OPERATOR_CHAT_ID: '-1001234567890' }
+    );
+    assert.equal(sentPayloads[0].message_thread_id, undefined);
+    assert.equal(sentPayloads[1].message_thread_id, 108);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
 });

@@ -42,7 +42,8 @@ SIMPLYYTR has **two codebases** inside `main`:
 | **Telegram Mini App** | `simplyytr-tma` (`wrangler.miniapp.toml`) | `https://simplyytr-tma.etlabcode.workers.dev` | Live (`HTTP 200`, `text/html`) |
 | **Desktop Studio OS** | Static asset in `miniapp/studio.html` | `https://simplyytr-tma.etlabcode.workers.dev/studio.html` (redirects `307` → `/studio`) | Live |
 | **D1 Database** | `simplyytr-studio-db` (`19c24bb5-b153-44f6-8e0d-610cecad647b`, `APAC`) | Binding: `env.DB`, `7` tables (incl. `system_state`), `~0.15 MB` | Live |
-| **R2 Bucket** | `simplyytr-media` (`Standard`) | Binding: `env.MEDIA_BUCKET`, `28` MP4s + `28` JPG thumbs (`~1.02 GB`) | Verified (`56/56` HTTP `200`, Range `206`) |
+| **R2 Bucket** | `simplyytr-media` (`Standard`) | Binding: `env.MEDIA_BUCKET`, `30` videos (`28` podcast clips + `2` Kaggle renders, `~1.02 GB`) | Verified (`HTTP 200`, Range `206`) |
+| **Kaggle GPU Worker** | `etlabcode/simplyytr-render-worker` | Private dual `Tesla T4`, loads config from private dataset `etlabcode/simplyytr-worker-config` | Verified (`KernelWorkerStatus.COMPLETE`) |
 | **Telegram Bot** | `@SimplyytrStudio_bot` (`id: 9171505918`) | Webhook: `https://simplyytr-tg-studio.etlabcode.workers.dev/telegram/webhook` | Registered (`ok: true`) |
 | **Operator Chat ID** | `@SAMARTHA_HM` | Numeric ID configured as Worker secret `TELEGRAM_OPERATOR_CHAT_ID` | Set (user must tap `/start` once to unlock DMs) |
 
@@ -117,6 +118,9 @@ D:\Projects\SIMPLYYTR\
   - `GET /api/jobs`, `POST /api/jobs/dispatch`, `POST /api/jobs/toggle` (`PAUSE`/`RESUME`), `POST /api/jobs/delete`
   - `GET /api/creators`, `POST /api/creators/create`, `POST /api/creators/toggle`, `POST /api/creators/delete`
   - `GET /api/outliers`, `POST /api/outliers/scan`
+  - `POST /api/worker/claim-job`, `PUT /api/worker/upload-media`, `POST /api/worker/fail-job` (fail-closed `Authorization: Bearer <PIPELINE_SECRET>` pull queue for Kaggle T4x2 — zero R2 S3 keys needed)
+  - **Telegram DM fix:** `sendTelegramMessage` sends `message_thread_id` only for forum supergroups (`-100...`), never personal DMs, so Export Pack alerts deliver cleanly (`"notified": true`)
+  - **GitHub Actions CI (`.github/workflows/ci.yml`):** installs `ffmpeg` & `fonts-dejavu-core` on `ubuntu-latest` — GREEN (`21/21`)
   - `POST /api/analytics/csv`
 - **R2 Media (`simplyytr-media`) — 28 final clips (`1,045.7 MB`) + 28 thumbs verified HTTP `200`:**
   - `5_steps_to_find_business_ideas_validate` (`5` Shorts + `2` Long)

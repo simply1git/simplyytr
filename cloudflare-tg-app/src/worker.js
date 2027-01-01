@@ -196,12 +196,14 @@ async function callTelegram(env, method, payload) {
 
 async function sendTelegramMessage(env, { chatId, threadId, text, replyMarkup }) {
   if (!env.TELEGRAM_BOT_TOKEN || !chatId) return { ok: false, skipped: true };
+  // Telegram only allows message_thread_id in forum supergroups (-100...), never personal DMs.
+  const includeThread = String(chatId).startsWith('-100') && Number(threadId) > 0;
   return callTelegram(env, 'sendMessage', {
     chat_id: chatId,
     text,
     parse_mode: 'HTML',
     disable_web_page_preview: false,
-    ...(threadId ? { message_thread_id: Number(threadId) } : {}),
+    ...(includeThread ? { message_thread_id: Number(threadId) } : {}),
     ...(replyMarkup ? { reply_markup: replyMarkup } : {}),
   });
 }
