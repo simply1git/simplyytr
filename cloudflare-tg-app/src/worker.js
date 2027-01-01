@@ -410,6 +410,7 @@ export default {
         paused,
         autonomyMode,
         modalConfigured: Boolean(env.MODAL_WEBHOOK_URL),
+        workerPullEnabled: Boolean(env.PIPELINE_SECRET),
         geminiConfigured: Boolean(env.GEMINI_API_KEY),
         r2Bound: Boolean(env.MEDIA_BUCKET),
         d1Bound: Boolean(env.DB),
@@ -502,6 +503,77 @@ export default {
         replyMarkup,
       });
       return json({ ok: true, notified: Boolean(sent && sent.ok), videoId: videoRow ? videoRow.id : null });
+    }
+
+    // Fail-closed pull-queue endpoint for Kaggle T4x2 / Modal / external GPU workers.
+    if (url.pathname === '/api/worker/claim-job' && request.method === 'POST') {
+      const auth = request.headers.get('Authorization') || '';
+      if (!env.PIPELINE_SECRET || auth !== `Bearer ${env.PIPELINE_SECRET}`) {
+        return json({ error: 'UNAUTHORIZED_WORKER' }, 401);
+      }
+      if (await isPlatformPaused(env)) {
+        return json({ ok: true, paused: true, job: null });
+      }
+      if (!env.DB) return json({ error: 'D1_NOT_BOUND' }, 503);
+      const job = await env.DB.prepare(
+        "SELECT * FROM render_jobs WHERE status IN ('QUEUED', 'QUEUED_NO_GPU') ORDER BY created_at ASC LIMIT 1"
+      ).first();
+      if (!job) {
+        return json({ ok: true, paused: false, job: null });
+      }
+      const leased = await env.DB.prepare(
+        "UPDATE render_jobs SET status = 'RENDERING', updated_at = datetime('now') WHERE id = ? AND status IN ('QUEUED', 'QUEUED_NO_GPU')"
+      )
+        .bind(job.id)
+        .run();
+      if (leased?.meta?.changes === 0) {
+        return json({ ok: true, paused: false, job: null });
+      }
+      let creator = null;
+      try {
+        creator = await env.DB.prepare('SELECT id, name, persona, niche, voice_engine, telegram_topic_id FROM creators WHERE id = ?')
+          .bind(job.creator_id)
+          .first();
+      } catch {
+        creator = null;
+      }
+      return json({ ok: true, paused: false, job: { ...job, status: 'RENDERING' }, creator });
+    }
+
+    // Fail-closed R2 binary upload proxy so Kaggle workers only need PIPELINE_SECRET (no R2 S3 keys).
+    if (url.pathname === '/api/worker/upload-media' && request.method === 'PUT') {
+      const auth = request.headers.get('Authorization') || '';
+      if (!env.PIPELINE_SECRET || auth !== `Bearer ${env.PIPELINE_SECRET}`) {
+        return json({ error: 'UNAUTHORIZED_WORKER' }, 401);
+      }
+      const key = String(url.searchParams.get('key') || '').trim();
+      if (!key.startsWith('renders/') || !isSafeR2Key(key)) {
+        return json({ error: 'INVALID_MEDIA_KEY', message: 'Key must start with renders/ with no path traversal.' }, 400);
+      }
+      if (!env.MEDIA_BUCKET) return json({ error: 'R2_NOT_BOUND' }, 503);
+      const contentType = request.headers.get('Content-Type') || guessContentType(key);
+      const bytes = await request.arrayBuffer();
+      if (!bytes || bytes.byteLength === 0) {
+        return json({ error: 'EMPTY_BODY' }, 400);
+      }
+      await env.MEDIA_BUCKET.put(key, bytes, { httpMetadata: { contentType } });
+      return json({ ok: true, key, sizeBytes: bytes.byteLength, contentType });
+    }
+
+    // Fail-closed job failure hook so failed Kaggle jobs don't stay stuck in RENDERING.
+    if (url.pathname === '/api/worker/fail-job' && request.method === 'POST') {
+      const auth = request.headers.get('Authorization') || '';
+      if (!env.PIPELINE_SECRET || auth !== `Bearer ${env.PIPELINE_SECRET}`) {
+        return json({ error: 'UNAUTHORIZED_WORKER' }, 401);
+      }
+      const body = await request.json().catch(() => ({}));
+      if (!body.jobId) return json({ error: 'MISSING_JOB_ID' }, 400);
+      if (env.DB) {
+        await env.DB.prepare("UPDATE render_jobs SET status = 'FAILED', updated_at = datetime('now') WHERE id = ?")
+          .bind(body.jobId)
+          .run();
+      }
+      return json({ ok: true, jobId: body.jobId, status: 'FAILED' });
     }
 
     // Mini App API routes (verify Telegram initData when provided)

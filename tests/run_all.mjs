@@ -1196,3 +1196,94 @@ test('20. Worker autonomy endpoints, pause gate, render-complete video registrat
     globalThis.fetch = originalFetch;
   }
 });
+
+test('21. Kaggle/external worker pull queue, R2 upload proxy & fail-job endpoints', async () => {
+  const worker = (await import('../cloudflare-tg-app/src/worker.js')).default;
+  const uploaded = {};
+  const jobs = [
+    { id: 'job_k1', creator_id: 'cr_1', title: 'Kaggle Render Test', format: '9:16', status: 'QUEUED_NO_GPU', created_at: '2027-01-01 00:00:00' },
+  ];
+  let paused = '1';
+  const env = {
+    PIPELINE_SECRET: 'k_secret_456',
+    MEDIA_BUCKET: {
+      put: async (k, body, opts) => {
+        uploaded[k] = { size: body.byteLength, ct: opts?.httpMetadata?.contentType };
+      },
+    },
+    DB: {
+      prepare: (sql) => {
+        const exec = (args = []) => ({
+          first: async () => {
+            if (sql.includes("key = 'platform_paused'")) return { value: paused };
+            if (sql.includes('FROM render_jobs WHERE status IN')) return jobs.find((j) => j.status === 'QUEUED' || j.status === 'QUEUED_NO_GPU') || null;
+            if (sql.includes('FROM creators WHERE id')) return { id: 'cr_1', name: 'Test Creator', telegram_topic_id: 7 };
+            return null;
+          },
+          run: async () => {
+            if (sql.includes("SET status = 'RENDERING'")) {
+              const j = jobs.find((x) => x.id === args[0] && (x.status === 'QUEUED' || x.status === 'QUEUED_NO_GPU'));
+              if (!j) return { meta: { changes: 0 } };
+              j.status = 'RENDERING';
+              return { meta: { changes: 1 } };
+            }
+            if (sql.includes("SET status = 'FAILED'")) {
+              const j = jobs.find((x) => x.id === args[0]);
+              if (j) j.status = 'FAILED';
+              return { meta: { changes: j ? 1 : 0 } };
+            }
+            return { meta: { changes: 0 } };
+          },
+        });
+        return { ...exec([]), bind: (...args) => exec(args) };
+      },
+    },
+  };
+
+  // Fail-closed 401 checks
+  assert.equal((await worker.fetch(new Request('https://worker.test/api/worker/claim-job', { method: 'POST' }), env)).status, 401);
+  assert.equal((await worker.fetch(new Request('https://worker.test/api/worker/upload-media?key=renders/j/v.mp4', { method: 'PUT', body: new Uint8Array([1]) }), env)).status, 401);
+  assert.equal((await worker.fetch(new Request('https://worker.test/api/worker/fail-job', { method: 'POST', body: '{}' }), env)).status, 401);
+
+  const auth = { Authorization: 'Bearer k_secret_456' };
+  // Respects global Pause
+  const pausedClaim = await (await worker.fetch(new Request('https://worker.test/api/worker/claim-job', { method: 'POST', headers: auth }), env)).json();
+  assert.equal(pausedClaim.paused, true);
+  assert.equal(pausedClaim.job, null);
+
+  // Active claim transitions job to RENDERING
+  paused = '0';
+  const claim = await (await worker.fetch(new Request('https://worker.test/api/worker/claim-job', { method: 'POST', headers: auth }), env)).json();
+  assert.equal(claim.job.id, 'job_k1');
+  assert.equal(claim.job.status, 'RENDERING');
+  assert.equal(claim.creator.name, 'Test Creator');
+
+  // Rejects non-renders/ and traversal keys
+  const badKey = await worker.fetch(new Request('https://worker.test/api/worker/upload-media?key=episodes/x.mp4', { method: 'PUT', headers: auth, body: new Uint8Array([1, 2]) }), env);
+  assert.equal(badKey.status, 400);
+
+  // Uploads valid renders/ MP4
+  const upRes = await worker.fetch(
+    new Request('https://worker.test/api/worker/upload-media?key=renders/job_k1/video.mp4', {
+      method: 'PUT',
+      headers: { ...auth, 'Content-Type': 'video/mp4' },
+      body: new Uint8Array([1, 2, 3, 4, 5]),
+    }),
+    env
+  );
+  assert.equal(upRes.status, 200);
+  assert.equal(uploaded['renders/job_k1/video.mp4'].size, 5);
+  assert.equal(uploaded['renders/job_k1/video.mp4'].ct, 'video/mp4');
+
+  // Marks failed job FAILED
+  const failRes = await worker.fetch(
+    new Request('https://worker.test/api/worker/fail-job', {
+      method: 'POST',
+      headers: { ...auth, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ jobId: 'job_k1', reason: 'test' }),
+    }),
+    env
+  );
+  assert.equal(failRes.status, 200);
+  assert.equal(jobs[0].status, 'FAILED');
+});
