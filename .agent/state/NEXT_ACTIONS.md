@@ -12,4 +12,8 @@
    - Deploy `apps/worker/src/serverless/modal_worker.py` and set `MODAL_WEBHOOK_URL` on `simplyytr-tg-studio`.
    - Wire `scheduled()` in `cloudflare-tg-app/src/worker.js` to scan `creators.rss_feed_ids` into D1 `outliers` and persist `/api/analytics/csv` results into `bandit_weights`.
    - Tighten auth on `POST /api/*` routes (require verified `X-Telegram-Init-Data` matching operator ID or bearer token) before exposing publicly.
-5. **See full AI handoff:** [`docs/HANDOFF.md`](../../docs/HANDOFF.md).
+5. **Decide the fate of the legacy-pipeline ADR-12 autonomy work (branch `adr-12-opt-in-autonomy`):**
+   - Option A: Port the fail-closed autonomy concepts into v5.2 (D1 `system_state` already has a global Pause/Resume kill-switch; add an explicit `autonomyMode`, verbatim claim verification before any automated publish, bounded queue creation).
+   - Option B: Keep v5.2 in the human-in-the-loop Copy-to-YouTube mode and leave the branch as a reference implementation.
+   - Reference: `adr-12-opt-in-autonomy:docs/adr/ADR-012-OPT-IN-AUTONOMOUS-CHANNEL-OPERATION.md`.
+6. **See full AI handoff:** [`docs/HANDOFF.md`](../../docs/HANDOFF.md).
