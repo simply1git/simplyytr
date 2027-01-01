@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>SIMPLYYTR HyperFrames — Science Archive (9:16)</title>
+  <style>
+    :root {
+      --bg: #070b12;
+      --accent: #e5484d;
+      --highlight: #ffe500;
+      --ink: #f4f4f5;
+      --muted: #a1a1aa;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 1080px; height: 1920px; overflow: hidden;
+      background: var(--bg); color: var(--ink);
+      font-family: Inter, "DejaVu Sans", system-ui, sans-serif;
+    }
+    #root {
+      position: relative; width: 1080px; height: 1920px; overflow: hidden;
+      background: radial-gradient(circle at 50% 42%, #111827 0%, #070b12 72%);
+    }
+    .grid {
+      position: absolute; inset: 0; opacity: 0.14;
+      background-image:
+        linear-gradient(to right, rgba(255,255,255,0.08) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(255,255,255,0.08) 1px, transparent 1px);
+      background-size: 90px 90px;
+    }
+    .signal-bar { position: absolute; top: 0; left: 0; right: 0; height: 12px; background: var(--accent); z-index: 30; }
+    .badge {
+      position: absolute; top: 56px; left: 56px; z-index: 25;
+      padding: 10px 18px; border: 1px solid rgba(255,255,255,0.2);
+      background: rgba(7,11,18,0.72); border-radius: 6px;
+      font-size: 26px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase;
+    }
+    .stage { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+    .photo {
+      position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover;
+      filter: contrast(1.08) saturate(0.92) brightness(0.72);
+      transform: scale(1.04); transition: transform 3.2s cubic-bezier(0.22,1,0.36,1), opacity 0.35s ease;
+    }
+    .vignette {
+      position: absolute; inset: 0;
+      background: linear-gradient(180deg, rgba(7,11,18,0.68) 0%, rgba(7,11,18,0.18) 40%, rgba(7,11,18,0.78) 100%);
+    }
+    .card {
+      position: relative; z-index: 15; width: 86%; padding: 54px 48px;
+      background: rgba(11,15,25,0.76); border: 3px solid var(--accent);
+      text-align: center; backdrop-filter: blur(8px);
+      transform: translateY(16px); opacity: 0;
+      transition: transform 0.36s cubic-bezier(0.22,1,0.36,1), opacity 0.28s ease;
+    }
+    .card.active { transform: translateY(0); opacity: 1; }
+    .card h1 { font-size: 62px; line-height: 1.12; font-weight: 800; letter-spacing: -0.02em; text-transform: uppercase; }
+    .card p { margin-top: 22px; font-size: 32px; line-height: 1.3; color: var(--muted); }
+    .captions {
+      position: absolute; left: 72px; right: 72px; bottom: 260px; z-index: 28;
+      text-align: center; font-size: 54px; font-weight: 900; line-height: 1.18;
+      text-transform: uppercase; text-shadow: 0 4px 18px rgba(0,0,0,0.95);
+    }
+    .captions .hi { color: var(--highlight); }
+    .credit {
+      position: absolute; bottom: 40px; right: 48px; z-index: 25;
+      font-size: 20px; color: rgba(244,244,245,0.58); letter-spacing: 0.03em;
+    }
+    .progress { position: absolute; bottom: 0; left: 0; height: 12px; width: 0%; background: var(--highlight); z-index: 30; }
+  </style>
+</head>
+<body>
+  <div id="root" data-composition-id="science-archive" data-width="1080" data-height="1920" data-fps="30">
+    <div class="grid"></div>
+    <div class="signal-bar"></div>
+    <div class="badge" id="badge">DEEP ARCHIVE • 9:16</div>
+    <div class="stage">
+      <img class="photo" id="photo" alt="" style="opacity:0" />
+      <div class="vignette"></div>
+      <div class="card active" id="card">
+        <h1 id="headline">EIGHTY FEET BENEATH MANHATTAN</h1>
+        <p id="subline">SCIENCE &amp; ENGINEERING ARCHIVE</p>
+      </div>
+    </div>
+    <div class="captions" id="captions">MOST PEOPLE <span class="hi">NEVER</span> LOOK BELOW</div>
+    <div class="credit" id="credit"></div>
+    <div class="progress" id="progress"></div>
+  </div>
+  <script>
+    const edl = window.__EDL__ || {
+      title: 'Science Archive Template',
+      shots: [
+        { onScreenText: 'EIGHTY FEET BENEATH MANHATTAN', narration: 'Most people never look below street level.', durationSec: 3.4, type: 'HOOK' },
+      ],
+    };
+    const state = { idx: 0, startMs: performance.now(), totalMs: Math.max(1000, (edl.shots || []).reduce((s, sh) => s + (sh.durationSec || 3.2) * 1000, 0)) };
+    window.__applyShot = function applyShot(i) {
+      const sh = (edl.shots || [])[i];
+      if (!sh) return;
+      document.getElementById('badge').textContent = (sh.type || 'ARCHIVE').replace('_', ' ');
+      document.getElementById('headline').textContent = (sh.onScreenText || edl.title || '').toUpperCase();
+      document.getElementById('subline').textContent = sh.sourceCredit ? sh.sourceCredit : 'PD / CC0 / CC-BY ARCHIVE';
+      const photo = document.getElementById('photo');
+      if (sh.imageUrl) {
+        photo.src = sh.imageUrl; photo.style.opacity = '1';
+        photo.style.transform = i % 2 === 0 ? 'scale(1.12)' : 'scale(1.03) translateX(-16px)';
+      } else {
+        photo.style.opacity = '0';
+      }
+      const words = String(sh.narration || '').toUpperCase().split(/\s+/).filter(Boolean).slice(0, 5);
+      const hiIdx = Math.min(words.length - 1, 1);
+      document.getElementById('captions').innerHTML = words.map((w, k) => k === hiIdx ? `<span class="hi">${w}</span>` : w).join(' ');
+      document.getElementById('credit').textContent = sh.sourceCredit || '';
+      const pct = ((i + 1) / Math.max(1, edl.shots.length)) * 100;
+      document.getElementById('progress').style.width = pct.toFixed(1) + '%';
+    };
+    window.__applyShot(0);
+  </script>
+</body>
+</html>

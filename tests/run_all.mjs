@@ -1354,4 +1354,132 @@ test('22. EDL Compiler expands short topics into validated multi-shot storyboard
   assert.equal(live.compiler, 'GEMINI_2_5_FLASH');
   assert.equal(live.shots.length, 10);
   assert.equal(validateEdl(live).valid, true);
+
+  // Surfaces sanitized compilerError when Gemini returns non-200
+  const errFetch = async () => new Response('quota', { status: 403 });
+  const fallbackErr = await compileJobEdl({ title: 'Gold Vault', format: '9:16', apiKey: 'fake_key', fetchImpl: errFetch });
+  assert.equal(fallbackErr.compiler, 'DETERMINISTIC_FALLBACK');
+  assert.equal(fallbackErr.compilerError, 'GEMINI_HTTP_403');
+});
+
+test('23. Compliant Outlier DNA Cloner & Fail-Closed License Gate', async () => {
+  const { extractOutlierDna, evaluateSourceLicense } = await import('../cloudflare-tg-app/src/cloner.js');
+
+  const dna = extractOutlierDna({
+    sourceVideoId: 'abc123',
+    title: 'Why 94% of Deep Sea Submarines Fail',
+    views: 500000,
+    multiplier: 8.4,
+    niche: 'Ocean Engineering',
+    format: '9:16',
+  });
+  assert.equal(dna.mode, 'OUTLIER_DNA_CLONE');
+  assert.equal(dna.reusesThirdPartyMedia, false);
+  assert.equal(dna.hookArchetype, 'CURIOSITY_CONTRARIAN');
+  assert.ok(dna.beatBlueprint.length >= 6);
+
+  // Blocks STANDARD_YOUTUBE
+  assert.equal(evaluateSourceLicense({ license: 'STANDARD_YOUTUBE' }).allowed, false);
+  // Blocks Content ID evasion flags even on CC0
+  assert.equal(evaluateSourceLicense({ license: 'CC0', renderFlags: { mirrorFlip: true } }).status, 'BLOCKED_EVASION');
+  // Blocks CC-BY without attribution
+  assert.equal(evaluateSourceLicense({ license: 'CC-BY-4.0' }).status, 'MISSING_ATTRIBUTION');
+  // Clears CC-BY-4.0 with attribution
+  assert.equal(evaluateSourceLicense({ license: 'CC-BY-4.0', attributionText: 'Credit: NASA / CC-BY-4.0' }).allowed, true);
+  // Clears AUTHORIZED_BOUNTY with campaign id
+  assert.equal(evaluateSourceLicense({ license: 'AUTHORIZED_BOUNTY', bountyCampaignId: 'b_1' }).allowed, true);
+});
+
+test('24. Phase 4 Worker Hardening: operator auth, bandit persistence, prune & cloner routes', async () => {
+  const worker = (await import('../cloudflare-tg-app/src/worker.js')).default;
+  const weights = new Map();
+  const deletedR2 = [];
+  const videos = [
+    { id: 'v_old', r2_video_key: 'renders/old/video.mp4', r2_thumb_key: 'renders/old/thumb.jpg', size_bytes: 5000, youtube_status: 'UPLOADED', uploaded_at: '2026-01-01 00:00:00' },
+  ];
+  const env = {
+    PIPELINE_SECRET: 'op_secret_789',
+    REQUIRE_OPERATOR_AUTH: '1',
+    MEDIA_BUCKET: { delete: async (k) => deletedR2.push(k) },
+    DB: {
+      prepare: (sql) => {
+        const exec = (args = []) => ({
+          first: async () => null,
+          all: async () => {
+            if (sql.includes('FROM bandit_weights')) return { results: [...weights.values()] };
+            if (sql.includes('FROM videos WHERE youtube_status')) return { results: videos };
+            return { results: [] };
+          },
+          run: async () => {
+            if (sql.includes('INSERT INTO bandit_weights')) {
+              const [creator_id, arm, alpha, beta] = args;
+              weights.set(`${creator_id}:${arm}`, { creator_id, arm, alpha, beta });
+            }
+            return { meta: { changes: 1 } };
+          },
+        });
+        return { ...exec([]), bind: (...args) => exec(args) };
+      },
+    },
+  };
+
+  // Strict 401 when REQUIRE_OPERATOR_AUTH=1 and no token provided
+  const unauth = await worker.fetch(
+    new Request('https://w.test/api/cloner/dna', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: 'Test' }) }),
+    env
+  );
+  assert.equal(unauth.status, 401);
+
+  const auth = { Authorization: 'Bearer op_secret_789', 'Content-Type': 'application/json' };
+  const dnaRes = await worker.fetch(new Request('https://w.test/api/cloner/dna', { method: 'POST', headers: auth, body: JSON.stringify({ title: 'Why Vaults Seal' }) }), env);
+  assert.equal(dnaRes.status, 200);
+  assert.equal((await dnaRes.json()).dna.mode, 'OUTLIER_DNA_CLONE');
+
+  const licBlock = await worker.fetch(new Request('https://w.test/api/cloner/license-check', { method: 'POST', headers: auth, body: JSON.stringify({ license: 'STANDARD_YOUTUBE' }) }), env);
+  assert.equal(licBlock.status, 403);
+
+  const csvRes = await worker.fetch(
+    new Request('https://w.test/api/analytics/csv', {
+      method: 'POST',
+      headers: auth,
+      body: JSON.stringify({ creatorId: 'cr_1', csvText: 'Title,Views,CTR,APV\nHidden Vault,50000,9.5,82' }),
+    }),
+    env
+  );
+  const csvData = await csvRes.json();
+  assert.equal(csvData.persistedCount, 1);
+  assert.equal(weights.size, 1);
+
+  const banditRes = await (await worker.fetch(new Request('https://w.test/api/bandit'), env)).json();
+  assert.equal(banditRes.weights.length, 1);
+
+  const pruneRes = await (await worker.fetch(new Request('https://w.test/api/videos/prune-uploaded', { method: 'POST', headers: auth, body: JSON.stringify({ olderThanDays: 7 }) }), env)).json();
+  assert.equal(pruneRes.deletedCount, 1);
+  assert.equal(deletedR2.length, 2);
+});
+
+test('25. HyperFrames templates & desktop assisted publisher sheet', async () => {
+  for (const name of ['science-archive', 'tech-ai-lab', 'podcast-clip']) {
+    const p = path.resolve(`templates/hyperframes/${name}/index.html`);
+    assert.ok(fs.existsSync(p), `Missing template ${p}`);
+    const html = fs.readFileSync(p, 'utf8');
+    assert.ok(html.includes(`data-composition-id="${name}"`));
+    assert.ok(html.includes('data-width="1080"') && html.includes('data-height="1920"'));
+    assert.ok(html.includes('window.__applyShot'));
+  }
+
+  const { buildAssistedUploadSheet } = await import('../scripts/publish_desktop.mjs');
+  const sheet = buildAssistedUploadSheet({
+    id: 'vid_demo',
+    clipType: 'SHORT',
+    rightsStatus: 'ORIGINAL_SYNTHETIC',
+    sizeBytes: 7460691,
+    title: 'The Hidden Gold Vault Under Manhattan',
+    description: 'Fast breakdown.',
+    tags: ['vault', 'gold'],
+    hashtags: ['#shorts'],
+    downloadUrl: 'https://example.test/video.mp4',
+  });
+  assert.ok(sheet.includes('The Hidden Gold Vault Under Manhattan'));
+  assert.ok(sheet.includes('Altered or synthetic content'));
 });

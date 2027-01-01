@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>SIMPLYYTR HyperFrames — Podcast Clip (9:16)</title>
+  <style>
+    :root {
+      --bg: #09090b;
+      --neon: #f59e0b;
+      --accent: #ef4444;
+      --ink: #fafafa;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 1080px; height: 1920px; overflow: hidden;
+      background: var(--bg); color: var(--ink);
+      font-family: Inter, "DejaVu Sans", system-ui, sans-serif;
+    }
+    #root { position: relative; width: 1080px; height: 1920px; overflow: hidden; background: var(--bg); }
+    .bg-blur {
+      position: absolute; inset: -40px; width: calc(100% + 80px); height: calc(100% + 80px);
+      object-fit: cover; filter: blur(42px) brightness(0.38) saturate(1.25);
+    }
+    .banner {
+      position: absolute; top: 150px; left: 64px; right: 64px; z-index: 20;
+      background: linear-gradient(90deg, #f59e0b, #fbbf24);
+      color: #09090b; padding: 24px 36px; border-radius: 14px;
+      text-align: center; font-size: 44px; font-weight: 900; letter-spacing: -0.01em;
+      box-shadow: 0 18px 50px rgba(245,158,11,0.35);
+      text-transform: uppercase;
+    }
+    .video-window {
+      position: absolute; top: 470px; left: 40px; right: 40px; height: 760px; z-index: 15;
+      border-radius: 24px; overflow: hidden; border: 3px solid rgba(255,255,255,0.18);
+      box-shadow: 0 32px 90px rgba(0,0,0,0.75);
+      background: #18181b; display: flex; align-items: center; justify-content: center;
+    }
+    .video-window img { width: 100%; height: 100%; object-fit: cover; }
+    .speaker-pill {
+      position: absolute; top: 1264px; left: 50%; transform: translateX(-50%); z-index: 22;
+      padding: 12px 28px; border-radius: 999px;
+      background: rgba(9,9,11,0.82); border: 1px solid rgba(245,158,11,0.6);
+      font-size: 26px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--neon);
+    }
+    .captions {
+      position: absolute; left: 64px; right: 64px; bottom: 260px; z-index: 25;
+      text-align: center; font-size: 58px; font-weight: 900; line-height: 1.16;
+      text-transform: uppercase; text-shadow: 0 6px 24px rgba(0,0,0,0.95);
+    }
+    .captions .hi { color: var(--neon); text-shadow: 0 0 28px rgba(245,158,11,0.55); }
+    .progress { position: absolute; bottom: 0; left: 0; height: 12px; width: 0%; background: var(--neon); z-index: 30; }
+  </style>
+</head>
+<body>
+  <div id="root" data-composition-id="podcast-clip" data-width="1080" data-height="1920" data-fps="30">
+    <img class="bg-blur" id="bg" alt="" />
+    <div class="banner" id="banner">THE 1% FOUNDER RULE</div>
+    <div class="video-window"><img id="fg" alt="" /></div>
+    <div class="speaker-pill" id="speaker">AUTHORIZED CLIP • CC-BY</div>
+    <div class="captions" id="captions">NEVER <span class="hi">IGNORE</span> DISTRIBUTION</div>
+    <div class="progress" id="progress"></div>
+  </div>
+  <script>
+    const edl = window.__EDL__ || { title: 'The 1% Founder Rule', shots: [{ onScreenText: 'THE 1% FOUNDER RULE', narration: 'Never ignore distribution.' }] };
+    window.__applyShot = function applyShot(i) {
+      const sh = (edl.shots || [])[i];
+      if (!sh) return;
+      document.getElementById('banner').textContent = (sh.onScreenText || edl.title || '').toUpperCase();
+      if (sh.imageUrl) {
+        document.getElementById('bg').src = sh.imageUrl;
+        document.getElementById('fg').src = sh.imageUrl;
+      }
+      document.getElementById('speaker').textContent = sh.sourceCredit ? sh.sourceCredit.slice(0, 44) : 'AUTHORIZED CLIP';
+      const words = String(sh.narration || '').toUpperCase().split(/\s+/).filter(Boolean).slice(0, 4);
+      document.getElementById('captions').innerHTML = words.map((w, k) => k === 1 ? `<span class="hi">${w}</span>` : w).join(' ');
+      document.getElementById('progress').style.width = (((i + 1) / Math.max(1, edl.shots.length)) * 100).toFixed(1) + '%';
+    };
+    window.__applyShot(0);
+  </script>
+</body>
+</html>

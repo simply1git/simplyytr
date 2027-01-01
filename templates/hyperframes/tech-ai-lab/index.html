@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>SIMPLYYTR HyperFrames — Tech &amp; AI Lab (9:16)</title>
+  <style>
+    :root {
+      --bg: #050a14;
+      --surface: rgba(15, 23, 42, 0.86);
+      --accent: #38bdf8;
+      --accent2: #22c55e;
+      --highlight: #ffe500;
+      --ink: #f8fafc;
+      --muted: #94a3b8;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 1080px; height: 1920px; overflow: hidden;
+      background: var(--bg); color: var(--ink);
+      font-family: Inter, "DejaVu Sans", system-ui, sans-serif;
+    }
+    #root {
+      position: relative; width: 1080px; height: 1920px; overflow: hidden;
+      background: radial-gradient(circle at 20% 20%, rgba(56,189,248,0.16), transparent 45%), #050a14;
+    }
+    .blueprint {
+      position: absolute; inset: 0; opacity: 0.2;
+      background-image:
+        linear-gradient(to right, rgba(56,189,248,0.22) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(56,189,248,0.22) 1px, transparent 1px);
+      background-size: 72px 72px;
+    }
+    .signal-bar { position: absolute; top: 0; left: 0; right: 0; height: 10px; background: linear-gradient(90deg, var(--accent), var(--accent2)); }
+    .hud-top {
+      position: absolute; top: 52px; left: 56px; right: 56px; display: flex; justify-content: space-between;
+      font-size: 24px; font-weight: 700; letter-spacing: 0.1em; color: var(--accent); text-transform: uppercase;
+    }
+    .panel {
+      position: absolute; left: 72px; right: 72px; top: 540px;
+      padding: 56px 48px; background: var(--surface); border: 2px solid rgba(56,189,248,0.55);
+      border-radius: 18px; box-shadow: 0 28px 90px rgba(0,0,0,0.65);
+    }
+    .metric-label { font-size: 26px; color: var(--muted); letter-spacing: 0.14em; text-transform: uppercase; }
+    .panel h1 { margin-top: 18px; font-size: 64px; line-height: 1.08; font-weight: 900; letter-spacing: -0.02em; }
+    .bar-track { margin-top: 44px; height: 18px; border-radius: 999px; background: rgba(148,163,184,0.2); overflow: hidden; }
+    .bar-fill { height: 100%; width: 72%; background: linear-gradient(90deg, var(--accent), var(--accent2)); border-radius: 999px; }
+    .captions {
+      position: absolute; left: 72px; right: 72px; bottom: 260px;
+      text-align: center; font-size: 52px; font-weight: 900; line-height: 1.18;
+      text-transform: uppercase; text-shadow: 0 4px 18px rgba(0,0,0,0.95);
+    }
+    .captions .hi { color: var(--highlight); }
+    .progress { position: absolute; bottom: 0; left: 0; height: 12px; width: 0%; background: var(--accent); }
+  </style>
+</head>
+<body>
+  <div id="root" data-composition-id="tech-ai-lab" data-width="1080" data-height="1920" data-fps="30">
+    <div class="blueprint"></div>
+    <div class="signal-bar"></div>
+    <div class="hud-top">
+      <span id="channel">TECH &amp; AI LAB</span>
+      <span id="beat">STEP 01</span>
+    </div>
+    <div class="panel">
+      <div class="metric-label" id="label">SYSTEM TELEMETRY</div>
+      <h1 id="headline">MULTI-SHOT EDL PIPELINE</h1>
+      <div class="bar-track"><div class="bar-fill" id="bar"></div></div>
+    </div>
+    <div class="captions" id="captions">ZERO-COST <span class="hi">AUTONOMOUS</span> STUDIO</div>
+    <div class="progress" id="progress"></div>
+  </div>
+  <script>
+    const edl = window.__EDL__ || { title: 'Tech & AI Lab', shots: [{ onScreenText: 'MULTI-SHOT EDL PIPELINE', narration: 'Zero-cost autonomous studio.', type: 'HOOK' }] };
+    window.__applyShot = function applyShot(i) {
+      const sh = (edl.shots || [])[i];
+      if (!sh) return;
+      document.getElementById('beat').textContent = 'STEP ' + String(i + 1).padStart(2, '0');
+      document.getElementById('label').textContent = (sh.type || 'SIGNAL').replace('_', ' ');
+      document.getElementById('headline').textContent = (sh.onScreenText || edl.title || '').toUpperCase();
+      const pct = Math.min(100, Math.round(((i + 1) / Math.max(1, edl.shots.length)) * 100));
+      document.getElementById('bar').style.width = pct + '%';
+      document.getElementById('progress').style.width = pct + '%';
+      const words = String(sh.narration || '').toUpperCase().split(/\s+/).filter(Boolean).slice(0, 5);
+      document.getElementById('captions').innerHTML = words.map((w, k) => k === 1 ? `<span class="hi">${w}</span>` : w).join(' ');
+    };
+    window.__applyShot(0);
+  </script>
+</body>
+</html>

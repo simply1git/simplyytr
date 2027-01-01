@@ -122,6 +122,8 @@ export async function compileJobEdl({
   const isLong = format === '16:9';
   const targetShots = isLong ? 14 : 11;
 
+  let compilerError = '';
+
   if (apiKey && String(apiKey).trim() && topic.length >= 3) {
     const prompt = [
       `You are a top 1% YouTube documentary & Shorts retention director.`,
@@ -174,12 +176,19 @@ export async function compileJobEdl({
             shots,
           };
           if (validateEdl(candidate).valid) return candidate;
+          compilerError = 'GEMINI_EDL_VALIDATION_FAILED';
+        } else {
+          compilerError = 'GEMINI_INVALID_JSON_SHOTS';
         }
+      } else {
+        compilerError = `GEMINI_HTTP_${res.status}`;
       }
-    } catch {
+    } catch (err) {
+      compilerError = `GEMINI_FETCH_${String(err?.name || 'ERROR').slice(0, 32)}`;
       // Fall through cleanly to deterministic multi-beat EDL
     }
   }
 
-  return buildDeterministicEdl({ title: topic, hook, body, loopBridge, format });
+  const fb = buildDeterministicEdl({ title: topic, hook, body, loopBridge, format });
+  return compilerError ? { ...fb, compilerError } : fb;
 }

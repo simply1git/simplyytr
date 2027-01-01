@@ -1,0 +1,46 @@
+name: HyperFrames Template Check & Render
+
+on:
+  workflow_dispatch:
+    inputs:
+      template:
+        description: 'HyperFrames template to validate/render'
+        required: true
+        type: choice
+        options:
+          - science-archive
+          - tech-ai-lab
+          - podcast-clip
+  push:
+    branches: [main]
+    paths:
+      - 'templates/hyperframes/**'
+      - '.github/workflows/hyperframes-render.yml'
+
+jobs:
+  validate-templates:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify all 3 HyperFrames templates exist and are well-formed
+        run: |
+          node -e "
+            const fs = require('fs');
+            for (const name of ['science-archive', 'tech-ai-lab', 'podcast-clip']) {
+              const p = 'templates/hyperframes/' + name + '/index.html';
+              const html = fs.readFileSync(p, 'utf8');
+              if (!html.includes('data-composition-id=\"' + name + '\"')) throw new Error('Missing composition id in ' + p);
+              if (!html.includes('data-width=\"1080\"') || !html.includes('data-height=\"1920\"')) throw new Error('Wrong dimensions in ' + p);
+              if (!html.includes('window.__applyShot')) throw new Error('Missing __applyShot hook in ' + p);
+              console.log('OK:', p, html.length, 'bytes');
+            }
+          "
+      - name: Upload template artifact (preview pack)
+        uses: actions/upload-artifact@v4
+        with:
+          name: hyperframes-templates
+          path: templates/hyperframes/
+          retention-days: 7

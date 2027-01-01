@@ -25,6 +25,7 @@ import {
   formatTickTelegram,
 } from './autonomy.js';
 import { compileJobEdl } from './edlCompiler.js';
+import { extractOutlierDna, evaluateSourceLicense } from './cloner.js';
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
@@ -183,6 +184,38 @@ async function deleteR2KeysForVideo(env, row) {
     }
   }
   return deletedKeys;
+}
+
+function isOperatorAuthorized(request, env, verifiedUserId) {
+  const auth = request.headers.get('Authorization') || '';
+  if (env.PIPELINE_SECRET && auth === `Bearer ${env.PIPELINE_SECRET}`) {
+    return true;
+  }
+  if (verifiedUserId && env.TELEGRAM_OPERATOR_CHAT_ID) {
+    if (String(verifiedUserId) === String(env.TELEGRAM_OPERATOR_CHAT_ID)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+async function pruneUploadedVideos(env, olderThanDays = 7) {
+  if (!env.DB) return { deletedCount: 0, deletedIds: [], freedBytes: 0 };
+  const days = Math.max(1, Math.min(365, Math.floor(Number(olderThanDays) || 7)));
+  const rows = (
+    await env.DB.prepare(
+      `SELECT id, r2_video_key, r2_thumb_key, size_bytes FROM videos WHERE youtube_status = 'UPLOADED' AND uploaded_at IS NOT NULL AND uploaded_at < datetime('now', '-${days} days')`
+    ).all()
+  ).results || [];
+  let freedBytes = 0;
+  const deletedIds = [];
+  for (const row of rows) {
+    await deleteR2KeysForVideo(env, row);
+    await env.DB.prepare('DELETE FROM videos WHERE id = ?').bind(row.id).run();
+    freedBytes += Number(row.size_bytes || 0);
+    deletedIds.push(row.id);
+  }
+  return { deletedCount: deletedIds.length, deletedIds, freedBytes, olderThanDays: days };
 }
 
 async function callTelegram(env, method, payload) {
@@ -602,6 +635,12 @@ export default {
         if (u?.id) verifiedUserId = String(u.id);
       }
 
+      if (env.REQUIRE_OPERATOR_AUTH === '1' && request.method === 'POST') {
+        if (!isOperatorAuthorized(request, env, verifiedUserId)) {
+          return json({ error: 'UNAUTHORIZED_OPERATOR', message: 'Provide valid X-Telegram-Init-Data or Bearer PIPELINE_SECRET.' }, 401);
+        }
+      }
+
       if (url.pathname === '/api/system/state' && request.method === 'GET') {
         const [paused, autonomyMode] = await Promise.all([isPlatformPaused(env), getAutonomyMode(env)]);
         return json({
@@ -746,6 +785,13 @@ export default {
           deletedIds.push(row.id);
         }
         return json({ ok: true, deletedCount: deletedIds.length, deletedIds, freedBytes });
+      }
+
+      if (url.pathname === '/api/videos/prune-uploaded' && request.method === 'POST') {
+        if (!env.DB) return json({ error: 'D1_NOT_BOUND' }, 503);
+        const b = await request.json().catch(() => ({}));
+        const res = await pruneUploadedVideos(env, b.olderThanDays ?? 7);
+        return json({ ok: true, ...res });
       }
 
       if (url.pathname === '/api/videos/send-to-telegram' && request.method === 'POST') {
@@ -952,6 +998,7 @@ export default {
           jobId,
           status,
           compiler: edl.compiler,
+          ...(edl.compilerError ? { compilerError: edl.compilerError } : {}),
           shotCount: edl.shots.length,
           targetDurationSec: edl.targetDurationSec,
           modalConfigured: Boolean(env.MODAL_WEBHOOK_URL),
@@ -981,10 +1028,48 @@ export default {
         return json({ ok: true, id: b.id });
       }
 
+      if (url.pathname === '/api/cloner/dna' && request.method === 'POST') {
+        const b = await request.json().catch(() => ({}));
+        try {
+          const dna = extractOutlierDna(b);
+          return json({ ok: true, dna });
+        } catch (err) {
+          return json({ error: err.code || 'INVALID_INPUT', message: String(err.message || err) }, 400);
+        }
+      }
+
+      if (url.pathname === '/api/cloner/license-check' && request.method === 'POST') {
+        const b = await request.json().catch(() => ({}));
+        const result = evaluateSourceLicense(b);
+        return json({ ok: true, ...result }, result.allowed ? 200 : 403);
+      }
+
+      if (url.pathname === '/api/bandit' && request.method === 'GET') {
+        const weights = env.DB
+          ? (await env.DB.prepare('SELECT creator_id, arm, alpha, beta, updated_at FROM bandit_weights ORDER BY updated_at DESC LIMIT 50').all()).results || []
+          : [];
+        return json({ ok: true, weights });
+      }
+
       if (url.pathname === '/api/analytics/csv' && request.method === 'POST') {
-        const { csvText } = await request.json();
-        const rows = parseStudioCsvLines(csvText || '');
-        return json({ ok: true, count: rows.length, rows });
+        const body = await request.json().catch(() => ({}));
+        const rows = parseStudioCsvLines(body.csvText || '');
+        const creatorId = String(body.creatorId || 'cr_1').slice(0, 80);
+        let persistedCount = 0;
+        if (env.DB && rows.length > 0) {
+          for (const r of rows) {
+            const arm = `${r.verdict}:${r.title.toLowerCase().replace(/[^a-z0-9]+/g, '_').slice(0, 32)}`;
+            const dAlpha = r.reward >= 0.65 ? r.reward : 0.0;
+            const dBeta = r.reward < 0.65 ? Math.max(0.1, 1 - r.reward) : 0.0;
+            await env.DB.prepare(
+              "INSERT INTO bandit_weights (creator_id, arm, alpha, beta, updated_at) VALUES (?, ?, ?, ?, datetime('now')) ON CONFLICT(creator_id, arm) DO UPDATE SET alpha = alpha + ?, beta = beta + ?, updated_at = datetime('now')"
+            )
+              .bind(creatorId, arm, 2.0 + dAlpha, 2.0 + dBeta, dAlpha, dBeta)
+              .run();
+            persistedCount++;
+          }
+        }
+        return json({ ok: true, count: rows.length, persistedCount, rows });
       }
     }
 
@@ -1014,12 +1099,20 @@ export default {
         results: [],
       };
     }
+    let pruned = null;
+    if (env.AUTO_PRUNE_UPLOADED === '1') {
+      try {
+        pruned = await pruneUploadedVideos(env, 7);
+      } catch {
+        pruned = null;
+      }
+    }
     if (env.TELEGRAM_OPERATOR_CHAT_ID && env.TELEGRAM_BOT_TOKEN) {
       await sendTelegramMessage(env, {
         chatId: env.TELEGRAM_OPERATOR_CHAT_ID,
         text: formatTickTelegram(summary, 'SIMPLYYTR Cron Tick'),
       });
     }
-    return summary;
+    return pruned ? { ...summary, pruned } : summary;
   },
 };
