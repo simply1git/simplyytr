@@ -447,6 +447,7 @@ export default {
         autonomyMode,
         modalConfigured: Boolean(env.MODAL_WEBHOOK_URL),
         workerPullEnabled: Boolean(env.PIPELINE_SECRET),
+        openrouterConfigured: Boolean(env.OPENROUTER_API_KEY),
         geminiConfigured: Boolean(env.GEMINI_API_KEY),
         r2Bound: Boolean(env.MEDIA_BUCKET),
         d1Bound: Boolean(env.DB),
@@ -581,6 +582,8 @@ export default {
           body: job.script_body || '',
           loopBridge: job.loop_bridge || '',
           format: job.format || '9:16',
+          openrouterApiKey: env.OPENROUTER_API_KEY || '',
+          openrouterModel: env.OPENROUTER_MODEL || 'openrouter/free',
           apiKey: env.GEMINI_API_KEY || '',
           model: env.GEMINI_MODEL || 'gemini-2.5-flash',
         });
@@ -962,6 +965,8 @@ export default {
           body: b.body || '',
           loopBridge: b.loopBridge || '',
           format,
+          openrouterApiKey: env.OPENROUTER_API_KEY || '',
+          openrouterModel: env.OPENROUTER_MODEL || 'openrouter/free',
           apiKey: env.GEMINI_API_KEY || '',
           model: env.GEMINI_MODEL || 'gemini-2.5-flash',
         });

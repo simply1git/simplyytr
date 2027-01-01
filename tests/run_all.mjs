@@ -1360,6 +1360,19 @@ test('22. EDL Compiler expands short topics into validated multi-shot storyboard
   const fallbackErr = await compileJobEdl({ title: 'Gold Vault', format: '9:16', apiKey: 'fake_key', fetchImpl: errFetch });
   assert.equal(fallbackErr.compiler, 'DETERMINISTIC_FALLBACK');
   assert.equal(fallbackErr.compilerError, 'GEMINI_HTTP_403');
+
+  // OpenRouter primary (`openrouter/free`) succeeds and takes precedence over Gemini
+  const orFetch = async () =>
+    new Response(
+      JSON.stringify({
+        model: 'nvidia/nemotron-test:free',
+        choices: [{ message: { content: JSON.stringify({ title: 'Gold Vault', description: 'Desc', tags: ['gold'], hashtags: ['#shorts'], shots: mockShots }) } }],
+      }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } }
+    );
+  const orEdl = await compileJobEdl({ title: 'Gold Vault', format: '9:16', openrouterApiKey: 'or_fake', apiKey: 'gem_fake', fetchImpl: orFetch });
+  assert.ok(orEdl.compiler.startsWith('OPENROUTER:'));
+  assert.equal(orEdl.shots.length, 10);
 });
 
 test('23. Compliant Outlier DNA Cloner & Fail-Closed License Gate', async () => {
