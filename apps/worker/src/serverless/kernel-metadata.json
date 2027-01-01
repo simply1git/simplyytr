@@ -1,5 +1,5 @@
 {
-  "id": "REPLACE_WITH_KAGGLE_USERNAME/simplyytr-render-worker",
+  "id": "etlabcode/simplyytr-render-worker",
   "title": "SIMPLYYTR Render Worker",
   "code_file": "kaggle_render_worker.ipynb",
   "language": "python",
