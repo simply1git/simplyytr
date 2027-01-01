@@ -684,3 +684,515 @@ test('17. Cloudflare Worker Telegram Bot + Web Crypto Mini App HMAC + CSV API + 
   assert.deepEqual(deletedR2, ['episodes/e/shorts/v.mp4', 'episodes/e/shorts/v_thumb.jpg']);
   assert.equal(Object.keys(mockState.videos).length, 0);
 });
+
+function createMockAutonomyD1(initial = {}) {
+  const state = {
+    system_state: { platform_paused: '0', ...(initial.system_state || {}) },
+    creators: initial.creators || [],
+    outliers: initial.outliers || [],
+    render_jobs: initial.render_jobs || [],
+    content_packages: initial.content_packages || [],
+    videos: initial.videos || [],
+  };
+  function makeStmt(sql) {
+    const stmt = {
+      _args: [],
+      bind(...args) {
+        stmt._args = args;
+        return stmt;
+      },
+      async first() {
+        const a = stmt._args;
+        if (sql.includes("SELECT value FROM system_state WHERE key = 'platform_paused'")) {
+          return { value: state.system_state.platform_paused };
+        }
+        if (sql.includes('SELECT value FROM system_state WHERE key = ?')) {
+          return state.system_state[a[0]] !== undefined ? { value: state.system_state[a[0]] } : null;
+        }
+        if (sql.includes('SELECT video_id FROM outliers WHERE video_id = ?')) {
+          return state.outliers.find((o) => o.video_id === a[0]) || null;
+        }
+        if (sql.includes('SELECT COUNT(*) AS c FROM render_jobs')) {
+          const pending = ['QUEUED', 'DISPATCHED', 'QUEUED_NO_GPU', 'NEEDS_REVIEW'];
+          return { c: state.render_jobs.filter((j) => pending.includes(j.status)).length };
+        }
+        if (sql.includes("SELECT COUNT(*) AS c FROM content_packages WHERE status = 'NEEDS_REVIEW'")) {
+          return { c: state.content_packages.filter((p) => p.status === 'NEEDS_REVIEW').length };
+        }
+        if (sql.includes('SELECT * FROM outliers WHERE channel_id IN')) {
+          const ids = a.slice(0, -1);
+          const min = a[a.length - 1];
+          const used = new Set(state.content_packages.map((p) => p.source_video_id).filter(Boolean));
+          const candidates = state.outliers
+            .filter((o) => ids.includes(o.channel_id) && o.multiplier >= min && !used.has(o.video_id))
+            .sort((x, y) => y.multiplier - x.multiplier || y.views - x.views);
+          return candidates[0] || null;
+        }
+        if (sql.includes('SELECT id, creator_id, title FROM render_jobs WHERE id = ?')) {
+          return state.render_jobs.find((j) => j.id === a[0]) || null;
+        }
+        if (sql.includes('SELECT id FROM creators WHERE id = ?')) {
+          return state.creators.find((c) => c.id === a[0]) || null;
+        }
+        return null;
+      },
+      async all() {
+        if (sql.includes('FROM creators WHERE running = 1')) {
+          return { results: state.creators.filter((c) => c.running === 1) };
+        }
+        return { results: [] };
+      },
+      async run() {
+        const a = stmt._args;
+        if (sql.includes('INSERT INTO system_state')) {
+          if (sql.includes("'platform_paused'")) state.system_state.platform_paused = a[0];
+          else if (sql.includes('VALUES (?, ?, ?)')) state.system_state[a[0]] = a[1];
+          return { success: true };
+        }
+        if (sql.includes('INSERT OR REPLACE INTO outliers')) {
+          const row = { video_id: a[0], channel_id: a[1], title: a[2], views: a[3], multiplier: a[4], license: a[5], recommended_mode: a[6] };
+          const idx = state.outliers.findIndex((o) => o.video_id === row.video_id);
+          if (idx >= 0) state.outliers[idx] = row;
+          else state.outliers.push(row);
+          return { success: true };
+        }
+        if (sql.includes('INSERT OR REPLACE INTO content_packages')) {
+          const row = {
+            id: a[0], creator_id: a[1], job_id: a[2], source_video_id: a[3], topic: a[4], source_url: a[5],
+            source_title: a[6], title: a[7], hook_line: a[8], script_body: a[9], loop_bridge: a[10],
+            format: a[11], claims_json: a[12], evidence_json: a[13], total_claims: a[14], verified_claims: a[15],
+            compliance_passed: a[16], contract_valid: a[17], status: a[18], decision_reason: a[19],
+            package_fingerprint: a[20], autonomy_mode: a[21], created_at: a[22], updated_at: a[23],
+          };
+          const idx = state.content_packages.findIndex((p) => p.id === row.id);
+          if (idx >= 0) state.content_packages[idx] = row;
+          else state.content_packages.push(row);
+          return { success: true };
+        }
+        if (sql.includes('INSERT INTO render_jobs')) {
+          state.render_jobs.push({
+            id: a[0], creator_id: a[1], title: a[2], format: a[3], hook_line: a[4],
+            script_body: a[5], loop_bridge: a[6], max_cut_sec: a[7], compute_backend: a[8], status: a[9],
+          });
+          return { success: true };
+        }
+        if (sql.includes("UPDATE render_jobs SET status = 'DONE'")) {
+          const j = state.render_jobs.find((x) => x.id === a[1]);
+          if (j) {
+            j.status = 'DONE';
+            j.media_url = a[0];
+          }
+          return { success: true };
+        }
+        if (sql.includes('UPDATE render_jobs SET status = ?')) {
+          const j = state.render_jobs.find((x) => x.id === a[1]);
+          if (j) j.status = a[0];
+          return { success: true };
+        }
+        if (sql.includes('UPDATE creators SET stage = ?')) {
+          const c = state.creators.find((x) => x.id === a[1]);
+          if (c) c.stage = a[0];
+          return { success: true };
+        }
+        if (sql.includes('INSERT OR REPLACE INTO videos')) {
+          state.videos.push({
+            id: a[0], creator_id: a[1], episode_slug: a[2], clip_type: a[3], title: a[4],
+            r2_video_key: a[9], r2_thumb_key: a[10], size_bytes: a[11], rights_status: a[12], youtube_status: a[13],
+          });
+          return { success: true };
+        }
+        return { success: true };
+      },
+    };
+    return stmt;
+  }
+  return { state, DB: { prepare: makeStmt } };
+}
+
+const AUTONOMY_CHANNEL_ID = 'UC' + 'A'.repeat(22);
+const AUTONOMY_QUOTE = 'The Eiffel Tower was completed in 1889 after two years of construction.';
+
+function makeAutonomyFetch({ exactQuote = AUTONOMY_QUOTE, rssViews = { eiffel: 500, low1: 100, low2: 100 } } = {}) {
+  const docText =
+    'The Eiffel Tower is a wrought-iron lattice tower on the Champ de Mars in Paris, France. ' +
+    AUTONOMY_QUOTE +
+    ' It was designed by Gustave Eiffel and has become a global cultural icon of France and a recognizable structure worldwide.';
+  const rssXml = `<feed xmlns="http://www.w3.org/2005/Atom" xmlns:media="http://search.yahoo.com/mrss/" xmlns:yt="http://www.youtube.com/xml/schemas/2015">
+<entry><yt:videoId>vid_low_1</yt:videoId><yt:channelId>${AUTONOMY_CHANNEL_ID}</yt:channelId><title>Daily Vlog One</title><media:statistics views="${rssViews.low1}"/></entry>
+<entry><yt:videoId>vid_eiffel</yt:videoId><yt:channelId>${AUTONOMY_CHANNEL_ID}</yt:channelId><title>How the Eiffel Tower Was Built</title><media:statistics views="${rssViews.eiffel}"/></entry>
+<entry><yt:videoId>vid_low_2</yt:videoId><yt:channelId>${AUTONOMY_CHANNEL_ID}</yt:channelId><title>Daily Vlog Two</title><media:statistics views="${rssViews.low2}"/></entry>
+</feed>`;
+  const script = {
+    title: 'How the Eiffel Tower Was Built',
+    hookLine: 'A wrought-iron tower changed the Paris skyline.',
+    scriptBody:
+      'In 1889, Paris unveiled a wrought-iron tower that transformed architecture. ' +
+      'It was completed in just two years and quickly became a symbol of French engineering and ambition.',
+    loopBridge: 'That engineering legacy still shapes how cities build landmarks.',
+    tags: ['eiffel tower', 'history', 'engineering'],
+    claims: [
+      {
+        id: 'c1',
+        claimText: 'The Eiffel Tower was completed in 1889 after two years of construction.',
+        exactQuote,
+      },
+    ],
+  };
+  const calls = [];
+  const fetchImpl = async (url) => {
+    const u = String(url);
+    calls.push(u);
+    if (u.includes('youtube.com/feeds/videos.xml')) {
+      return new Response(rssXml, { status: 200, headers: { 'content-type': 'application/xml' } });
+    }
+    if (u.includes('en.wikipedia.org') && u.includes('list=search')) {
+      return new Response(JSON.stringify({ query: { search: [{ title: 'Eiffel Tower' }] } }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    }
+    if (u.includes('en.wikipedia.org') && u.includes('prop=extracts')) {
+      return new Response(
+        JSON.stringify({ query: { pages: { '1': { title: 'Eiffel Tower', extract: docText } } } }),
+        { status: 200, headers: { 'content-type': 'application/json' } }
+      );
+    }
+    if (u.includes('generativelanguage.googleapis.com')) {
+      return new Response(
+        JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(script) }] } }] }),
+        { status: 200, headers: { 'content-type': 'application/json' } }
+      );
+    }
+    return new Response('not found', { status: 404 });
+  };
+  return { fetchImpl, calls };
+}
+
+test('18. Source grounding verbatim verification, HMAC receipts & fail-closed autonomy policy', async () => {
+  const sg = await import('../packages/core/src/sourceGrounding.mjs');
+
+  // SSRF guard
+  assert.equal(sg.isAllowedSourceUrl('https://en.wikipedia.org/wiki/Eiffel_Tower'), true);
+  assert.equal(sg.isAllowedSourceUrl('http://127.0.0.1/admin'), false);
+  assert.equal(sg.isAllowedSourceUrl('http://169.254.169.254/latest/meta-data'), false);
+  assert.equal(sg.isAllowedSourceUrl('http://192.168.1.10/'), false);
+  assert.equal(sg.isAllowedSourceUrl('file:///etc/passwd'), false);
+  assert.equal(sg.isAllowedSourceUrl('http://user:pass@example.com/x'), false);
+
+  const docText =
+    'The Eiffel Tower is a wrought-iron lattice tower on the Champ de Mars in Paris, France. ' +
+    AUTONOMY_QUOTE +
+    ' It was designed by Gustave Eiffel and has become a global cultural icon of France and a recognizable structure worldwide.';
+  const fakeFetch = async (url) => {
+    const u = String(url);
+    if (u.includes('list=search')) {
+      return new Response(JSON.stringify({ query: { search: [{ title: 'Eiffel Tower' }] } }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    }
+    if (u.includes('prop=extracts')) {
+      return new Response(
+        JSON.stringify({ query: { pages: { '1': { title: 'Eiffel Tower', extract: docText } } } }),
+        { status: 200, headers: { 'content-type': 'application/json' } }
+      );
+    }
+    return new Response('not found', { status: 404 });
+  };
+
+  const docs = await sg.resolveTopicGroundingDocuments('Eiffel Tower', null, {
+    fetchImpl: fakeFetch,
+    now: '2027-01-01T00:00:00.000Z',
+  });
+  assert.equal(docs.length, 1);
+  assert.equal(docs[0].publisher, 'Wikipedia');
+  assert.equal(docs[0].httpStatus, 200);
+  assert.match(docs[0].contentHash, /^[0-9a-f]{64}$/);
+
+  const secret = 'test_grounding_secret';
+  const verified = await sg.buildVerifiedClaims(
+    [
+      { id: 'c1', claimText: 'Eiffel Tower completed in 1889 after two years.', exactQuote: AUTONOMY_QUOTE },
+      { id: 'c2', claimText: 'Fabricated claim.', exactQuote: 'The tower was built in one day by robots.' },
+    ],
+    docs,
+    { secret }
+  );
+  assert.equal(verified.totalCount, 2);
+  assert.equal(verified.verifiedCount, 1);
+  assert.equal(verified.allVerified, false);
+  assert.equal(verified.allReceiptsSigned, true);
+
+  const goodClaim = verified.claims[0];
+  assert.equal(goodClaim.verified, true);
+  assert.equal(goodClaim.excerptType, 'verbatim_quote');
+  assert.equal(goodClaim.retrievalReceipt.httpStatus, 200);
+  assert.equal(await sg.verifyReceiptSignature(goodClaim.retrievalReceipt, secret), true);
+  assert.equal(await sg.verifyReceiptSignature(goodClaim.retrievalReceipt, 'wrong_secret'), false);
+  assert.equal(verified.claims[1].verified, false);
+  assert.equal(verified.claims[1].evidenceStatus, 'unverified');
+
+  // Fail-closed autonomy approval policy
+  const passing = {
+    autonomyMode: 'AUTONOMOUS',
+    passedAllGates: true,
+    totalClaims: 1,
+    allClaimsVerified: true,
+    contractValid: true,
+    receiptsSigned: true,
+  };
+  assert.equal(sg.evaluateAutonomyApproval(passing).autoApproved, true);
+  assert.equal(sg.evaluateAutonomyApproval({ ...passing, autonomyMode: 'SUPERVISED' }).autoApproved, false);
+  assert.equal(sg.evaluateAutonomyApproval({ ...passing, allClaimsVerified: false }).autoApproved, false);
+  assert.equal(sg.evaluateAutonomyApproval({ ...passing, receiptsSigned: false }).autoApproved, false);
+  assert.equal(sg.evaluateAutonomyApproval({ ...passing, totalClaims: 0 }).autoApproved, false);
+  assert.equal(sg.evaluateAutonomyApproval({ ...passing, contractValid: false }).autoApproved, false);
+
+  const contract = sg.validateGroundedScriptContract({
+    title: 'How the Eiffel Tower Was Built',
+    hookLine: 'A tower that changed Paris.',
+    scriptBody: 'x'.repeat(120),
+    claims: [{ claimText: 'Eiffel completed 1889' }],
+  });
+  assert.equal(contract.valid, true);
+  assert.equal(
+    sg.validateGroundedScriptContract({ title: 'Hi', scriptBody: 'short', claims: [] }).valid,
+    false
+  );
+});
+
+test('19. Opt-in autonomous channel maintenance: RSS scan, grounding gate, backlog caps', async () => {
+  const autonomy = await import('../cloudflare-tg-app/src/autonomy.js');
+  const { state, DB } = createMockAutonomyD1({
+    creators: [
+      {
+        id: 'cr_1',
+        name: 'History Lab',
+        niche: 'History',
+        running: 1,
+        created_at: '2027-01-01',
+        rss_feed_ids: JSON.stringify([AUTONOMY_CHANNEL_ID]),
+      },
+    ],
+  });
+  const env = {
+    DB,
+    PIPELINE_SECRET: 'pipeline_secret_for_tests',
+    GEMINI_API_KEY: 'test_gemini_key',
+    GEMINI_MODEL: 'gemini-2.5-flash',
+  };
+  const { fetchImpl } = makeAutonomyFetch();
+
+  // Default is SUPERVISED and invalid mode strings are rejected
+  assert.equal(await autonomy.getAutonomyMode(env), 'SUPERVISED');
+  await assert.rejects(() => autonomy.setAutonomyMode(env, 'YOLO'), (err) => err.code === 'INVALID_AUTONOMY_MODE');
+
+  // Supervised tick scans RSS only; no packages or jobs are created
+  const supervised = await autonomy.runAutonomyTick({ env, fetchImpl, event: { cron: 'test-supervised' } });
+  assert.equal(supervised.mode, 'SUPERVISED');
+  assert.equal(supervised.skipped, 'AUTONOMY_SUPERVISED');
+  assert.equal(supervised.scannedChannels, 1);
+  assert.equal(supervised.scanFailures, 0);
+  assert.equal(supervised.newOutliers.length, 1);
+  assert.equal(supervised.newOutliers[0].video_id, 'vid_eiffel');
+  assert.equal(supervised.newOutliers[0].multiplier, 5);
+  assert.equal(supervised.packagesCreated, 0);
+  assert.equal(state.content_packages.length, 0);
+  assert.equal(state.render_jobs.length, 0);
+
+  // Autonomous tick creates a verified grounded package + render job only after opt-in
+  assert.equal(await autonomy.setAutonomyMode(env, 'autonomous'), 'AUTONOMOUS');
+  const autonomous = await autonomy.runAutonomyTick({ env, fetchImpl, event: { cron: 'test-autonomous' } });
+  assert.equal(autonomous.mode, 'AUTONOMOUS');
+  assert.equal(autonomous.skipped, null);
+  assert.equal(autonomous.packagesCreated, 1);
+  assert.equal(autonomous.jobsQueued, 1);
+  assert.equal(state.content_packages.length, 1);
+  const pkg = state.content_packages[0];
+  assert.equal(pkg.status, 'QUEUED');
+  assert.equal(pkg.total_claims, 1);
+  assert.equal(pkg.verified_claims, 1);
+  assert.equal(pkg.compliance_passed, 1);
+  assert.equal(pkg.contract_valid, 1);
+  assert.equal(state.render_jobs.length, 1);
+  assert.equal(state.render_jobs[0].status, 'QUEUED_NO_GPU');
+  assert.ok(pkg.job_id);
+  assert.equal(pkg.source_video_id, 'vid_eiffel');
+  const claims = JSON.parse(pkg.claims_json);
+  assert.equal(claims[0].verified, true);
+  assert.ok(claims[0].retrievalReceipt.receiptSignature);
+
+  // Backlog cap blocks new work once pending jobs reach MAX_PENDING_JOBS
+  const capped = createMockAutonomyD1({
+    system_state: { autonomy_mode: 'AUTONOMOUS' },
+    creators: [
+      {
+        id: 'cr_1',
+        name: 'History Lab',
+        niche: 'History',
+        running: 1,
+        created_at: '2027-01-01',
+        rss_feed_ids: JSON.stringify([AUTONOMY_CHANNEL_ID]),
+      },
+    ],
+    render_jobs: [{ id: 'job_existing', status: 'QUEUED' }],
+  });
+  const cappedRes = await autonomy.runAutonomyTick({
+    env: { ...env, DB: capped.DB, MAX_PENDING_JOBS: '1' },
+    fetchImpl,
+    event: { cron: 'test-cap' },
+  });
+  assert.equal(cappedRes.skipped, 'PENDING_JOBS_CAP');
+  assert.equal(cappedRes.packagesCreated, 0);
+  assert.equal(capped.state.content_packages.length, 0);
+  assert.equal(capped.state.render_jobs.length, 1);
+
+  // A fabricated quote fails verbatim verification -> stays NEEDS_REVIEW, no render job
+  const badFetch = makeAutonomyFetch({ exactQuote: 'The tower was built in one day by robots.' });
+  const unverifiable = createMockAutonomyD1();
+  const unvEnv = { ...env, DB: unverifiable.DB };
+  const built = await autonomy.buildAutonomousPackage({
+    env: unvEnv,
+    creator: { id: 'cr_1', name: 'History Lab', niche: 'History' },
+    outlier: { video_id: 'vid_eiffel', title: 'How the Eiffel Tower Was Built' },
+    mode: 'AUTONOMOUS',
+    now: '2027-01-01T00:00:00.000Z',
+    fetchImpl: badFetch.fetchImpl,
+    secret: env.PIPELINE_SECRET,
+  });
+  assert.equal(built.autoApproved, false);
+  assert.equal(built.status, 'NEEDS_REVIEW');
+  assert.equal(built.jobId, null);
+  assert.equal(unverifiable.state.render_jobs.length, 0);
+  assert.equal(unverifiable.state.content_packages.length, 1);
+  assert.equal(unverifiable.state.content_packages[0].status, 'NEEDS_REVIEW');
+  assert.equal(unverifiable.state.content_packages[0].verified_claims, 0);
+
+  // Telegram tick summary reports mode, scan, outliers, and skip reasons
+  const text = autonomy.formatTickTelegram(supervised, 'Test Tick');
+  assert.match(text, /SUPERVISED/);
+  assert.match(text, /Supervised mode/);
+  assert.match(text, /vid_eiffel|How the Eiffel Tower Was Built/);
+});
+
+test('20. Worker autonomy endpoints, pause gate, render-complete video registration & Telegram pack', async () => {
+  const workerMod = await import('../cloudflare-tg-app/src/worker.js');
+  const worker = workerMod.default;
+  const { state, DB } = createMockAutonomyD1({
+    system_state: { platform_paused: '0', autonomy_mode: 'SUPERVISED' },
+    render_jobs: [{ id: 'job_done_1', creator_id: 'cr_1', title: 'Ready Title', status: 'QUEUED' }],
+  });
+  const env = {
+    DB,
+    PIPELINE_SECRET: 'pipe_secret_123',
+    TELEGRAM_BOT_TOKEN: '123:abc',
+    TELEGRAM_OPERATOR_CHAT_ID: '999',
+    WORKER_URL: 'https://worker.test',
+    MINI_APP_URL: 'https://tma.test',
+  };
+
+  // Invalid autonomy mode rejected; valid mode persisted
+  const badModeRes = await worker.fetch(
+    new Request('https://worker.test/api/system/autonomy', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ autonomyMode: 'ROGUE' }),
+    }),
+    env
+  );
+  assert.equal(badModeRes.status, 400);
+  assert.equal(state.system_state.autonomy_mode, 'SUPERVISED');
+
+  const goodModeRes = await worker.fetch(
+    new Request('https://worker.test/api/system/autonomy', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ autonomyMode: 'autonomous' }),
+    }),
+    env
+  );
+  const goodModeJson = await goodModeRes.json();
+  assert.equal(goodModeRes.status, 200);
+  assert.equal(goodModeJson.autonomyMode, 'AUTONOMOUS');
+  assert.equal(state.system_state.autonomy_mode, 'AUTONOMOUS');
+
+  // Health + system state expose autonomy mode and config presence
+  const health = await (await worker.fetch(new Request('https://worker.test/health'), env)).json();
+  assert.equal(health.autonomyMode, 'AUTONOMOUS');
+  assert.equal(health.geminiConfigured, false);
+  const sys = await (await worker.fetch(new Request('https://worker.test/api/system/state'), env)).json();
+  assert.equal(sys.autonomyMode, 'AUTONOMOUS');
+  assert.equal(sys.paused, false);
+
+  // Pause blocks manual maintenance pass with 409
+  state.system_state.platform_paused = '1';
+  const pausedRun = await worker.fetch(
+    new Request('https://worker.test/api/autonomy/run', { method: 'POST', body: '{}' }),
+    env
+  );
+  assert.equal(pausedRun.status, 409);
+  state.system_state.platform_paused = '0';
+
+  // Render-complete webhook requires auth
+  const unauthHook = await worker.fetch(
+    new Request('https://worker.test/api/webhook/render-complete', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ jobId: 'job_done_1' }),
+    }),
+    env
+  );
+  assert.equal(unauthHook.status, 401);
+
+  const originalFetch = globalThis.fetch;
+  const telegramCalls = [];
+  globalThis.fetch = async (url, init = {}) => {
+    telegramCalls.push({ url: String(url), body: init.body ? JSON.parse(init.body) : null });
+    return new Response(JSON.stringify({ ok: true, result: { message_id: 1 } }), {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+    });
+  };
+  try {
+    const hookRes = await worker.fetch(
+      new Request('https://worker.test/api/webhook/render-complete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer pipe_secret_123' },
+        body: JSON.stringify({
+          jobId: 'job_done_1',
+          title: 'Ready Title',
+          creatorId: 'cr_1',
+          r2VideoKey: 'renders/job_done_1.mp4',
+          r2ThumbKey: 'renders/job_done_1.jpg',
+          mediaUrl: 'https://cdn.test/renders/job_done_1.mp4',
+          description: 'Grounded description',
+          tags: ['history'],
+          hashtags: ['#history'],
+          sizeBytes: 4321,
+          rightsStatus: 'ORIGINAL',
+          episodeSlug: 'ready_title',
+        }),
+      }),
+      env
+    );
+    const hookJson = await hookRes.json();
+    assert.equal(hookRes.status, 200);
+    assert.equal(hookJson.ok, true);
+    assert.equal(hookJson.notified, true);
+    assert.equal(hookJson.videoId, 'vid_job_done_1');
+    assert.equal(state.videos.length, 1);
+    assert.equal(state.videos[0].id, 'vid_job_done_1');
+    assert.equal(state.videos[0].r2_video_key, 'renders/job_done_1.mp4');
+    assert.equal(state.videos[0].youtube_status, 'READY');
+    const doneJob = state.render_jobs.find((j) => j.id === 'job_done_1');
+    assert.equal(doneJob.status, 'DONE');
+    assert.equal(doneJob.media_url, 'https://cdn.test/renders/job_done_1.mp4');
+    assert.equal(telegramCalls.length, 1);
+    assert.match(telegramCalls[0].url, /api\.telegram\.org\/bot123:abc\/sendMessage$/);
+    assert.match(telegramCalls[0].body.text, /Export Pack Ready/);
+    assert.match(telegramCalls[0].body.text, /Ready Title/);
+    assert.ok(telegramCalls[0].body.reply_markup.inline_keyboard[0][0].url.includes('renders/job_done_1.mp4'));
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

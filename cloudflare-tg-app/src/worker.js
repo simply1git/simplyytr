@@ -11,8 +11,19 @@
  *   - Copy-to-YouTube Pack Delivery & Manual Upload Tracking (READY -> UPLOADED)
  *   - Zero-YouTube-API RSS Outlier Scan (/api/outliers/scan)
  *   - Incoming GPU Render Complete Webhook (Modal L4 / Kaggle T4x2 -> Telegram Topic)
- *   - 24/7 Cron Triggers (Zero-YouTube-API RSS outlier polling + GPU batch dispatch)
+ *   - 24/7 Cron Triggers (Zero-YouTube-API RSS outlier polling + opt-in autonomous package creation)
+ *   - Fail-closed autonomy mode (SUPERVISED default, AUTONOMOUS explicit opt-in) + verbatim grounding
  */
+
+import {
+  getAutonomyMode,
+  setAutonomyMode,
+  normalizeAutonomyMode,
+  isValidChannelId,
+  scanChannelOutliers,
+  runAutonomyTick,
+  formatTickTelegram,
+} from './autonomy.js';
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
@@ -315,6 +326,55 @@ async function handleTelegramWebhook(request, env) {
       threadId,
       text: '<b>Platform RESUMED</b> — New render dispatches and scheduled cron ticks are active again.',
     });
+  } else if (text.startsWith('/autonomy')) {
+    const arg = text.split(/\s+/)[1] || '';
+    try {
+      if (arg) {
+        const requested = normalizeAutonomyMode(arg);
+        if (!requested) {
+          await sendTelegramMessage(env, {
+            chatId,
+            threadId,
+            text: 'Usage: <code>/autonomy supervised</code> or <code>/autonomy autonomous</code>',
+          });
+        } else {
+          const mode = await setAutonomyMode(env, requested);
+          await sendTelegramMessage(env, {
+            chatId,
+            threadId,
+            text:
+              mode === 'AUTONOMOUS'
+                ? '<b>Autonomy mode: AUTONOMOUS</b> — scheduled ticks will build grounded packages and queue renders only when every claim is verbatim-verified against retrieved sources and all compliance gates pass. Unverifiable items stay NEEDS_REVIEW.'
+                : '<b>Autonomy mode: SUPERVISED</b> — scheduled ticks scan RSS only; all packages stay operator-reviewed.',
+          });
+        }
+      } else {
+        const mode = await getAutonomyMode(env);
+        await sendTelegramMessage(env, {
+          chatId,
+          threadId,
+          text: `<b>Autonomy mode: ${escapeHtml(mode)}</b>\nUsage: <code>/autonomy supervised</code> or <code>/autonomy autonomous</code>`,
+        });
+      }
+    } catch (err) {
+      await sendTelegramMessage(env, { chatId, threadId, text: `Autonomy update failed: ${escapeHtml(String(err.message || err))}` });
+    }
+  } else if (text.startsWith('/maintain')) {
+    const paused = await isPlatformPaused(env);
+    if (paused) {
+      await sendTelegramMessage(env, {
+        chatId,
+        threadId,
+        text: 'Platform is currently <b>PAUSED</b> — send <code>/resume</code> before running a maintenance pass.',
+      });
+    } else {
+      try {
+        const summary = await runAutonomyTick({ env, event: { cron: 'manual' } });
+        await sendTelegramMessage(env, { chatId, threadId, text: formatTickTelegram(summary, 'SIMPLYYTR Manual Pass') });
+      } catch (err) {
+        await sendTelegramMessage(env, { chatId, threadId, text: `Maintenance pass failed: ${escapeHtml(String(err.message || err))}` });
+      }
+    }
   } else if (text.startsWith('/dispatch')) {
     const paused = await isPlatformPaused(env);
     await sendTelegramMessage(env, {
@@ -330,7 +390,7 @@ async function handleTelegramWebhook(request, env) {
     await sendTelegramMessage(env, {
       chatId,
       threadId,
-      text: 'Commands: <code>/start</code> • <code>/videos</code> • <code>/status</code> • <code>/pause</code> • <code>/resume</code>',
+      text: 'Commands: <code>/start</code> • <code>/videos</code> • <code>/status</code> • <code>/pause</code> • <code>/resume</code> • <code>/autonomy</code> • <code>/maintain</code>',
     });
   }
   return json({ ok: true });
@@ -342,13 +402,15 @@ export default {
     const url = new URL(request.url);
 
     if (url.pathname === '/health') {
-      const paused = await isPlatformPaused(env);
+      const [paused, autonomyMode] = await Promise.all([isPlatformPaused(env), getAutonomyMode(env)]);
       return json({
         status: 'ok',
         service: 'simplyytr-tg-studio',
         compute: env.COMPUTE_BACKEND || 'MODAL_L4',
         paused,
+        autonomyMode,
         modalConfigured: Boolean(env.MODAL_WEBHOOK_URL),
+        geminiConfigured: Boolean(env.GEMINI_API_KEY),
         r2Bound: Boolean(env.MEDIA_BUCKET),
         d1Bound: Boolean(env.DB),
       });
@@ -368,18 +430,78 @@ export default {
       if (!env.PIPELINE_SECRET || auth !== `Bearer ${env.PIPELINE_SECRET}`) {
         return json({ error: 'UNAUTHORIZED_WORKER' }, 401);
       }
-      const body = await request.json();
+      const body = await request.json().catch(() => ({}));
+      let job = null;
       if (env.DB && body.jobId) {
+        try {
+          job = await env.DB.prepare('SELECT id, creator_id, title FROM render_jobs WHERE id = ?').bind(body.jobId).first();
+        } catch {
+          job = null;
+        }
         await env.DB.prepare("UPDATE render_jobs SET status = 'DONE', media_url = ?, updated_at = datetime('now') WHERE id = ?")
-          .bind(body.mediaUrl || '', body.jobId)
+          .bind(body.mediaUrl || body.r2VideoKey || '', body.jobId)
           .run();
       }
-      await sendTelegramMessage(env, {
+
+      // Register a ready-to-publish video row when the worker uploaded media to R2.
+      let videoRow = null;
+      if (env.DB && body.r2VideoKey && isSafeR2Key(body.r2VideoKey)) {
+        const videoId = String(body.videoId || `vid_${String(body.jobId || Date.now()).replace(/[^a-zA-Z0-9_-]/g, '_')}`).slice(0, 120);
+        const creatorId = String(body.creatorId || job?.creator_id || 'cr_2').slice(0, 80);
+        const title = String(body.title || job?.title || 'Untitled').slice(0, 120);
+        const episodeSlug = String(body.episodeSlug || body.jobId || videoId).slice(0, 120);
+        const clipType = body.clipType || 'SHORT';
+        try {
+          await env.DB.prepare(
+            'INSERT OR REPLACE INTO videos (id, creator_id, episode_slug, clip_type, title, alt_titles_json, description, tags_json, hashtags_json, r2_video_key, r2_thumb_key, size_bytes, rights_status, youtube_status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+          )
+            .bind(
+              videoId,
+              creatorId,
+              episodeSlug,
+              clipType,
+              title,
+              JSON.stringify(Array.isArray(body.altTitles) ? body.altTitles : []),
+              String(body.description || ''),
+              JSON.stringify(Array.isArray(body.tags) ? body.tags : []),
+              JSON.stringify(Array.isArray(body.hashtags) ? body.hashtags : []),
+              body.r2VideoKey,
+              typeof body.r2ThumbKey === 'string' ? body.r2ThumbKey : '',
+              Number(body.sizeBytes || 0),
+              body.rightsStatus || 'VERIFY_RIGHTS',
+              'READY'
+            )
+            .run();
+          videoRow = { id: videoId };
+        } catch {
+          videoRow = null;
+        }
+      }
+
+      const mediaBase = String(env.WORKER_URL || '').replace(/\/+$/, '');
+      const downloadUrl =
+        body.mediaUrl || (body.r2VideoKey && mediaBase ? `${mediaBase}/media/${body.r2VideoKey}?download=1` : '');
+      const lines = [
+        `<b>Export Pack Ready</b> — ${escapeHtml(body.title || job?.title || body.jobId || '')}`,
+        `Channel: ${escapeHtml(body.channelName || body.channelId || body.creatorId || job?.creator_id || '')}`,
+        downloadUrl ? `Video: ${escapeHtml(downloadUrl)}` : `Video: ${escapeHtml(body.mediaUrl || 'Uploaded to R2')}`,
+      ];
+      if (videoRow) lines.push('Status: READY — open Studio to review &amp; Copy-to-YouTube pack.');
+      const replyMarkup = downloadUrl
+        ? {
+            inline_keyboard: [
+              [{ text: 'Download MP4', url: downloadUrl }],
+              ...(env.MINI_APP_URL ? [[{ text: 'Open Studio', web_app: { url: env.MINI_APP_URL } }]] : []),
+            ],
+          }
+        : undefined;
+      const sent = await sendTelegramMessage(env, {
         chatId: env.TELEGRAM_OPERATOR_CHAT_ID,
         threadId: body.topicThreadId || 0,
-        text: `<b>Export Pack Ready</b> — ${escapeHtml(body.title || body.jobId)}\nChannel: ${escapeHtml(body.channelName || body.channelId || '')}\nVideo: ${escapeHtml(body.mediaUrl || 'Uploaded to R2')}`,
+        text: lines.join('\n'),
+        replyMarkup,
       });
-      return json({ ok: true, notified: true });
+      return json({ ok: true, notified: Boolean(sent && sent.ok), videoId: videoRow ? videoRow.id : null });
     }
 
     // Mini App API routes (verify Telegram initData when provided)
@@ -394,19 +516,39 @@ export default {
       }
 
       if (url.pathname === '/api/system/state' && request.method === 'GET') {
-        const paused = await isPlatformPaused(env);
-        return json({ ok: true, paused });
+        const [paused, autonomyMode] = await Promise.all([isPlatformPaused(env), getAutonomyMode(env)]);
+        return json({
+          ok: true,
+          paused,
+          autonomyMode,
+          modalConfigured: Boolean(env.MODAL_WEBHOOK_URL),
+          geminiConfigured: Boolean(env.GEMINI_API_KEY),
+        });
       }
 
       if (url.pathname === '/api/system/toggle' && request.method === 'POST') {
-        const b = await request.json();
+        const b = await request.json().catch(() => ({}));
         const paused = Boolean(b.paused);
         await setPlatformPaused(env, paused);
         return json({ ok: true, paused });
       }
 
+      if (url.pathname === '/api/system/autonomy' && request.method === 'POST') {
+        if (!env.DB) return json({ error: 'D1_NOT_BOUND' }, 503);
+        const b = await request.json().catch(() => ({}));
+        try {
+          const autonomyMode = await setAutonomyMode(env, b.autonomyMode);
+          return json({ ok: true, autonomyMode });
+        } catch (err) {
+          if (err && err.code === 'INVALID_AUTONOMY_MODE') {
+            return json({ error: 'INVALID_AUTONOMY_MODE', message: 'autonomyMode must be SUPERVISED or AUTONOMOUS' }, 400);
+          }
+          return json({ error: 'AUTONOMY_UPDATE_FAILED', message: String(err.message || err) }, 500);
+        }
+      }
+
       if (url.pathname === '/api/overview' && request.method === 'GET') {
-        const [videosRes, jobsRes, creatorsRes, outliersRes, bountiesRes, paused] = env.DB
+        const [videosRes, jobsRes, creatorsRes, outliersRes, bountiesRes, paused, autonomyMode] = env.DB
           ? await Promise.all([
               env.DB.prepare('SELECT * FROM videos ORDER BY episode_slug ASC, clip_type DESC, id ASC').all(),
               env.DB.prepare('SELECT * FROM render_jobs ORDER BY created_at DESC LIMIT 30').all(),
@@ -414,8 +556,22 @@ export default {
               env.DB.prepare('SELECT * FROM outliers ORDER BY multiplier DESC, views DESC LIMIT 40').all(),
               env.DB.prepare('SELECT * FROM bounties ORDER BY gross_cpm DESC').all(),
               isPlatformPaused(env),
+              getAutonomyMode(env),
             ])
-          : [{ results: [] }, { results: [] }, { results: [] }, { results: [] }, { results: [] }, false];
+          : [{ results: [] }, { results: [] }, { results: [] }, { results: [] }, { results: [] }, false, 'SUPERVISED'];
+        let packages = [];
+        if (env.DB) {
+          try {
+            packages =
+              (
+                await env.DB.prepare(
+                  'SELECT id, creator_id, job_id, source_video_id, topic, title, status, total_claims, verified_claims, decision_reason, created_at FROM content_packages ORDER BY created_at DESC LIMIT 20'
+                ).all()
+              ).results || [];
+          } catch {
+            packages = [];
+          }
+        }
         const videos = (videosRes.results || []).map((r) => formatVideoRow(r, url.origin));
         return json({
           videos,
@@ -423,10 +579,39 @@ export default {
           creators: creatorsRes.results || [],
           outliers: outliersRes.results || [],
           bounties: bountiesRes.results || [],
+          packages,
           paused: Boolean(paused),
+          autonomyMode,
           compute: env.COMPUTE_BACKEND || 'MODAL_L4',
           modalConfigured: Boolean(env.MODAL_WEBHOOK_URL),
+          geminiConfigured: Boolean(env.GEMINI_API_KEY),
         });
+      }
+
+      if (url.pathname === '/api/packages' && request.method === 'GET') {
+        let packages = [];
+        if (env.DB) {
+          try {
+            packages =
+              (await env.DB.prepare('SELECT * FROM content_packages ORDER BY created_at DESC LIMIT 50').all()).results || [];
+          } catch {
+            packages = [];
+          }
+        }
+        return json({ packages, autonomyMode: await getAutonomyMode(env) });
+      }
+
+      if (url.pathname === '/api/autonomy/run' && request.method === 'POST') {
+        if (await isPlatformPaused(env)) {
+          return json({ error: 'PLATFORM_PAUSED', message: 'Platform is paused. Tap Resume before running a maintenance pass.' }, 409);
+        }
+        if (!env.DB) return json({ error: 'D1_NOT_BOUND' }, 503);
+        try {
+          const summary = await runAutonomyTick({ env, event: { cron: 'manual' } });
+          return json({ ok: true, ...summary });
+        } catch (err) {
+          return json({ error: 'AUTONOMY_RUN_FAILED', message: String(err.message || err) }, 500);
+        }
       }
 
       if (url.pathname === '/api/videos' && request.method === 'GET') {
@@ -527,11 +712,24 @@ export default {
       }
 
       if (url.pathname === '/api/creators/create' && request.method === 'POST') {
-        const b = await request.json();
+        const b = await request.json().catch(() => ({}));
         const id = `cr_${Date.now()}`;
+        let rssIds = [];
+        if (b.rssFeedIds !== undefined) {
+          const rawList = Array.isArray(b.rssFeedIds)
+            ? b.rssFeedIds
+            : String(b.rssFeedIds || '').split(/[\s,]+/).filter(Boolean);
+          for (const rawId of rawList) {
+            const channelId = String(rawId || '').trim();
+            if (!isValidChannelId(channelId)) {
+              return json({ error: 'INVALID_CHANNEL_ID', message: 'RSS channel IDs must start with UC...' }, 400);
+            }
+            if (!rssIds.includes(channelId)) rssIds.push(channelId);
+          }
+        }
         if (env.DB) {
           await env.DB.prepare(
-            'INSERT INTO creators (id, name, persona, niche, mode, voice_engine, cadence, telegram_topic_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+            'INSERT INTO creators (id, name, persona, niche, mode, voice_engine, cadence, telegram_topic_id, rss_feed_ids) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
           )
             .bind(
               id,
@@ -541,11 +739,37 @@ export default {
               b.mode || 'OUTLIER_DNA_CLONE',
               b.voiceEngine || 'KOKORO_82M',
               b.cadence || '2 Long + 7 Shorts/wk',
-              Number(b.topicId || 0)
+              Number(b.topicId || 0),
+              JSON.stringify(rssIds)
             )
             .run();
         }
-        return json({ ok: true, id }, 201);
+        return json({ ok: true, id, rssFeedIds: rssIds }, 201);
+      }
+
+      if (url.pathname === '/api/creators/rss' && request.method === 'POST') {
+        const b = await request.json().catch(() => ({}));
+        if (!b.id) return json({ error: 'MISSING_CREATOR_ID' }, 400);
+        if (!env.DB) return json({ error: 'D1_NOT_BOUND' }, 503);
+        let rssIds = [];
+        if (b.rssFeedIds !== undefined) {
+          const rawList = Array.isArray(b.rssFeedIds)
+            ? b.rssFeedIds
+            : String(b.rssFeedIds || '').split(/[\s,]+/).filter(Boolean);
+          for (const rawId of rawList) {
+            const channelId = String(rawId || '').trim();
+            if (!isValidChannelId(channelId)) {
+              return json({ error: 'INVALID_CHANNEL_ID', message: 'RSS channel IDs must start with UC...' }, 400);
+            }
+            if (!rssIds.includes(channelId)) rssIds.push(channelId);
+          }
+        }
+        const existing = await env.DB.prepare('SELECT id FROM creators WHERE id = ?').bind(b.id).first();
+        if (!existing) return json({ error: 'CREATOR_NOT_FOUND' }, 404);
+        await env.DB.prepare('UPDATE creators SET rss_feed_ids = ? WHERE id = ?')
+          .bind(JSON.stringify(rssIds), b.id)
+          .run();
+        return json({ ok: true, id: b.id, rssFeedIds: rssIds });
       }
 
       if (url.pathname === '/api/creators/toggle' && request.method === 'POST') {
@@ -574,34 +798,16 @@ export default {
       }
 
       if (url.pathname === '/api/outliers/scan' && request.method === 'POST') {
-        const b = await request.json();
+        const b = await request.json().catch(() => ({}));
         const channelId = String(b.channelId || '').trim();
-        if (!/^UC[A-Za-z0-9_-]{20,28}$/.test(channelId)) {
+        if (!isValidChannelId(channelId)) {
           return json({ error: 'INVALID_CHANNEL_ID', message: 'Provide a YouTube Channel ID starting with UC...' }, 400);
         }
-        const rssUrl = `https://www.youtube.com/feeds/videos.xml?channel_id=${encodeURIComponent(channelId)}`;
-        const rssRes = await fetch(rssUrl, { headers: { 'User-Agent': 'SIMPLYYTR-RSS/5.2' } });
-        if (!rssRes.ok) {
-          return json({ error: 'RSS_FETCH_FAILED', status: rssRes.status }, 502);
+        const scan = await scanChannelOutliers({ env, channelId, fetchImpl: fetch });
+        if (!scan.ok) {
+          return json({ error: scan.error || 'RSS_FETCH_FAILED', status: scan.status || 502 }, 502);
         }
-        const xml = await rssRes.text();
-        const entries = parseYouTubeRssXml(xml);
-        const sortedViews = entries.map((e) => e.views).sort((a, z) => a - z);
-        const median = sortedViews.length ? sortedViews[Math.floor(sortedViews.length / 2)] : 1;
-
-        const saved = [];
-        for (const e of entries) {
-          const multiplier = Number((e.views / Math.max(1, median)).toFixed(2));
-          if (env.DB) {
-            await env.DB.prepare(
-              'INSERT OR REPLACE INTO outliers (video_id, channel_id, title, views, multiplier, license, recommended_mode) VALUES (?, ?, ?, ?, ?, ?, ?)'
-            )
-              .bind(e.videoId, channelId, e.title, e.views, multiplier, 'STANDARD_YOUTUBE', multiplier >= 2.0 ? 'OUTLIER_DNA_CLONE' : 'MONITOR')
-              .run();
-          }
-          saved.push({ video_id: e.videoId, channel_id: channelId, title: e.title, views: e.views, multiplier });
-        }
-        return json({ ok: true, count: saved.length, medianViews: median, outliers: saved });
+        return json({ ok: true, count: scan.count, medianViews: scan.medianViews, outliers: scan.outliers });
       }
 
       if (url.pathname === '/api/jobs/dispatch' && request.method === 'POST') {
@@ -683,13 +889,32 @@ export default {
   async scheduled(event, env) {
     // 24/7 Cron: Respect global Pause kill-switch before running tick
     if (await isPlatformPaused(env)) {
-      return;
+      return { skipped: 'PLATFORM_PAUSED' };
+    }
+    let summary;
+    try {
+      summary = await runAutonomyTick({ env, event });
+    } catch (err) {
+      summary = {
+        mode: await getAutonomyMode(env),
+        cron: event?.cron || 'cron',
+        scannedChannels: 0,
+        scanFailures: 0,
+        outliersFound: 0,
+        newOutliers: [],
+        packagesCreated: 0,
+        jobsQueued: 0,
+        needsReview: 0,
+        skipped: `TICK_ERROR: ${String(err.message || err).slice(0, 200)}`,
+        results: [],
+      };
     }
     if (env.TELEGRAM_OPERATOR_CHAT_ID && env.TELEGRAM_BOT_TOKEN) {
       await sendTelegramMessage(env, {
         chatId: env.TELEGRAM_OPERATOR_CHAT_ID,
-        text: `<b>SIMPLYYTR Cron Tick</b> (<code>${event.cron}</code>) — Zero-API RSS outlier scan &amp; queue check completed.`,
+        text: formatTickTelegram(summary, 'SIMPLYYTR Cron Tick'),
       });
     }
+    return summary;
   },
 };

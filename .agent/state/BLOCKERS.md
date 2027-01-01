@@ -1,5 +1,10 @@
 # Blockers & Technical Limitations
 
+## CURRENT (2027-01-01): ADR-013 v5.2 Autonomy Deploy Pending
+- **Status:** Code, schema, Mini App, docs, and 20/20 tests complete locally on `main`; **not yet deployed to live Cloudflare** because this clone has no Wrangler/Cloudflare credentials.
+- **Required operator actions:** run `npx wrangler d1 execute simplyytr-studio-db --remote --file=./schema.sql --yes` and `npx wrangler deploy` + `npx wrangler deploy -c wrangler.miniapp.toml` from `cloudflare-tg-app/`.
+- **Other open limits:** `MODAL_WEBHOOK_URL` unset (approved render jobs queue as `QUEUED_NO_GPU`); no direct YouTube Data API auto-upload (intentional; delivery is ready-to-publish pack); creators need tracked `UC...` `rss_feed_ids` configured before RSS scans do work; mutating `/api/*` routes still allow unauthenticated desktop preview unless `X-Telegram-Init-Data` enforcement is tightened.
+
 ## 0000000. Autonomous Editorial Director & Multi-Domain Content Intelligence (ADR-009 Completed & Verified)
 - **Status:** COMPLETE & VERIFIED. Architecture ratified in [`docs/adr/ADR-009-AUTONOMOUS-EDITORIAL-AND-CONTENT-INTELLIGENCE.md`](file:///d:/Projects/SIMPLYYTR/docs/adr/ADR-009-AUTONOMOUS-EDITORIAL-AND-CONTENT-INTELLIGENCE.md).
 - **Core Capability Transition:** Transformed SIMPLYYTR 2.0 from an isolated single-topic video rendering script into an autonomous YouTube content creation and automation operation.

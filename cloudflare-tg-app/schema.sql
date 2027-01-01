@@ -91,8 +91,41 @@ CREATE TABLE IF NOT EXISTS system_state (
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
+-- Fail-closed content packages: every autonomous candidate is stored here with
+-- its grounding evidence + verification outcome before it can become a render job.
+CREATE TABLE IF NOT EXISTS content_packages (
+  id TEXT PRIMARY KEY,
+  creator_id TEXT NOT NULL,
+  job_id TEXT,
+  source_video_id TEXT,
+  topic TEXT NOT NULL DEFAULT '',
+  source_url TEXT DEFAULT '',
+  source_title TEXT DEFAULT '',
+  title TEXT NOT NULL DEFAULT '',
+  hook_line TEXT DEFAULT '',
+  script_body TEXT DEFAULT '',
+  loop_bridge TEXT DEFAULT '',
+  format TEXT NOT NULL DEFAULT '9:16',
+  claims_json TEXT NOT NULL DEFAULT '[]',
+  evidence_json TEXT NOT NULL DEFAULT '[]',
+  total_claims INTEGER NOT NULL DEFAULT 0,
+  verified_claims INTEGER NOT NULL DEFAULT 0,
+  compliance_passed INTEGER NOT NULL DEFAULT 0,
+  contract_valid INTEGER NOT NULL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'NEEDS_REVIEW',
+  decision_reason TEXT DEFAULT '',
+  package_fingerprint TEXT,
+  autonomy_mode TEXT NOT NULL DEFAULT 'SUPERVISED',
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_content_packages_status ON content_packages(status);
+CREATE INDEX IF NOT EXISTS idx_outliers_multiplier ON outliers(multiplier DESC);
+
 -- Starter Seed Data
 INSERT OR IGNORE INTO system_state (key, value) VALUES ('platform_paused', '0');
+INSERT OR IGNORE INTO system_state (key, value) VALUES ('autonomy_mode', 'SUPERVISED');
 
 INSERT OR IGNORE INTO creators (id, name, persona, niche, mode, voice_engine, cadence, telegram_topic_id, running, stage, views_30d, apv_pct, ctr_pct) VALUES
   ('cr_1', 'Deep Architecture', 'Investigative Engineering Narrator', 'Hidden Infrastructure & Vaults', 'OUTLIER_DNA_CLONE', 'KOKORO_82M', '2 Long + 7 Shorts/wk', 104, 1, 'SCOUTING RSS', 642800, 84.2, 9.1),

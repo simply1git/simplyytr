@@ -327,12 +327,15 @@
       csvRows: [],
       compute: 'MODAL_L4',
       modalConfigured: false,
+      geminiConfigured: false,
+      autonomyMode: 'SUPERVISED',
       paused: false,
       videos: [],
       jobs: [],
       creators: [],
       outliers: [],
       bounties: [],
+      packages: [],
     };
 
     const SEED_CREATOR_IDS = new Set(['cr_1', 'cr_2', 'cr_3']);
@@ -398,6 +401,9 @@
         state.bounties = data.bounties || [];
         state.compute = data.compute || 'MODAL_L4';
         state.modalConfigured = Boolean(data.modalConfigured);
+        state.geminiConfigured = Boolean(data.geminiConfigured);
+        state.autonomyMode = data.autonomyMode || 'SUPERVISED';
+        state.packages = data.packages || [];
         state.paused = Boolean(data.paused);
         const badge = document.getElementById('connBadge');
         badge.textContent = state.paused ? 'PAUSED' : `${state.videos.length} R2 LIVE`;
@@ -821,6 +827,8 @@
             <option value="OUTLIER_DNA_CLONE">OUTLIER_DNA_CLONE</option>
             <option value="CC_BY_CURATED">CC_BY_CURATED</option>
           </select>
+          <label>Tracked YouTube Channel IDs (optional, comma-separated UC...)</label>
+          <input id="cRss" placeholder="UCxxxxxxxxxxxxxxxxxxxxxx" />
           <button class="btn btn-primary" onclick="createCreator()">Create in Cloudflare D1</button>
         </div>` : '';
 
@@ -836,6 +844,7 @@
             <div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:8px;">
               <span class="tag mono">${esc(c.mode)}</span>
               <span class="tag mono">${esc(c.voice_engine || 'KOKORO_82M')}</span>
+              <span class="tag mono">RSS ${(() => { try { return (JSON.parse(c.rss_feed_ids || '[]') || []).length; } catch { return 0; } })()}</span>
               ${isSeed ? `<span class="tag warn">SEED METRICS</span>` : ''}
             </div>
             <div class="row-between">
@@ -843,6 +852,7 @@
                 ${Number(c.views_30d || 0).toLocaleString()} views • ${c.apv_pct || 0}% APV
               </div>
               <div class="btn-row">
+                <button class="btn btn-sm" onclick="setCreatorRss('${esc(c.id)}')">RSS</button>
                 <button class="btn btn-sm ${running ? '' : 'btn-ok'}" onclick="toggleCreator('${esc(c.id)}', ${!running})">${running ? 'Pause' : 'Resume'}</button>
                 <button class="btn btn-sm btn-danger" onclick="openDeleteCreator('${esc(c.id)}')">Delete</button>
               </div>
@@ -863,6 +873,7 @@
             name,
             niche: document.getElementById('cNiche').value.trim() || 'High-RPM Niche',
             mode: document.getElementById('cMode').value,
+            rssFeedIds: (document.getElementById('cRss')?.value || '').trim(),
           }),
         });
         state.showAddCreator = false;
@@ -957,7 +968,90 @@
       }
     }
 
+    async function setAutonomy(mode) {
+      if (mode === 'AUTONOMOUS' && !confirm('Enable AUTONOMOUS mode? Scheduled ticks will auto-create render jobs only when every factual claim is verbatim-verified against retrieved sources and compliance passes. Unverifiable packages stay NEEDS_REVIEW. You can switch back to SUPERVISED or Pause All at any time.')) return;
+      try {
+        const res = await apiCall('/api/system/autonomy', {
+          method: 'POST',
+          body: JSON.stringify({ autonomyMode: mode }),
+        });
+        state.autonomyMode = res.autonomyMode;
+        notify(`Autonomy mode: ${res.autonomyMode}`);
+        render();
+      } catch (e) {
+        notify('Autonomy update failed: ' + e.message, true);
+      }
+    }
+
+    async function runMaintainNow() {
+      try {
+        notify('Running channel maintenance pass...');
+        const res = await apiCall('/api/autonomy/run', { method: 'POST', body: '{}' });
+        notify(`Pass done: scanned ${res.scannedChannels || 0} channel(s), ${res.packagesCreated || 0} package(s), ${res.jobsQueued || 0} queued`);
+        await boot();
+        setTab('MORE');
+      } catch (e) {
+        notify('Pass failed: ' + e.message, true);
+      }
+    }
+
+    async function setCreatorRss(id) {
+      const c = state.creators.find((x) => x.id === id);
+      if (!c) return;
+      let current = [];
+      try { current = JSON.parse(c.rss_feed_ids || '[]') || []; } catch { current = []; }
+      const input = prompt('Tracked YouTube Channel IDs (comma-separated, UC...):', current.join(', '));
+      if (input === null) return;
+      try {
+        const res = await apiCall('/api/creators/rss', {
+          method: 'POST',
+          body: JSON.stringify({ id, rssFeedIds: input }),
+        });
+        c.rss_feed_ids = JSON.stringify(res.rssFeedIds || []);
+        render();
+        notify(`Tracking ${(res.rssFeedIds || []).length} channel(s)`);
+      } catch (e) {
+        notify('RSS update failed: ' + e.message, true);
+      }
+    }
+
     function renderMore() {
+      const pendingReview = (state.packages || []).filter((p) => p.status === 'NEEDS_REVIEW').length;
+      const autonomyCard = `
+        <div class="card">
+          <div class="row-between" style="margin-bottom:4px;">
+            <div style="font-weight:700;">Autonomy &amp; Channel Maintenance</div>
+            <span class="tag mono ${state.autonomyMode === 'AUTONOMOUS' ? 'ok' : 'warn'}">${esc(state.autonomyMode)}</span>
+          </div>
+          <div style="font-size:11.5px;color:var(--muted);margin-bottom:8px;">
+            ${state.autonomyMode === 'AUTONOMOUS'
+              ? 'Scheduled ticks scan tracked RSS channels, generate grounded scripts, and queue renders ONLY when every factual claim is verbatim-verified against retrieved sources and compliance passes. Unverifiable packages stay NEEDS_REVIEW.'
+              : 'Supervised mode: scheduled ticks scan tracked RSS channels only. Packages are not auto-created. Switch to Autonomous to let the system maintain running channels within backlog caps.'}
+          </div>
+          <div class="mono" style="font-size:11px;color:var(--dim);margin-bottom:8px;">
+            Gemini: ${state.geminiConfigured ? 'configured' : 'NOT configured'} • GPU worker: ${state.modalConfigured ? 'configured' : 'queue-only'} • Pending review packages: ${pendingReview}
+          </div>
+          <div class="btn-row" style="flex-wrap:wrap;">
+            <button class="btn btn-sm ${state.autonomyMode === 'SUPERVISED' ? 'btn-primary' : ''}" onclick="setAutonomy('SUPERVISED')">Supervised</button>
+            <button class="btn btn-sm ${state.autonomyMode === 'AUTONOMOUS' ? 'btn-primary' : ''}" onclick="setAutonomy('AUTONOMOUS')">Autonomous</button>
+            <button class="btn btn-sm" ${state.paused ? 'disabled' : ''} onclick="runMaintainNow()">Run pass now</button>
+          </div>
+          ${(state.packages || []).length ? `
+            <div class="tbl-wrap" style="margin-top:10px;">
+              <table>
+                <thead><tr><th>Package</th><th>Status</th><th>Verified</th></tr></thead>
+                <tbody>
+                  ${state.packages.slice(0, 8).map((p) => `
+                    <tr>
+                      <td>${esc(String(p.title || p.topic || '').slice(0, 40))}<div style="font-size:10px;color:var(--muted);">${esc(String(p.decision_reason || '').slice(0, 90))}</div></td>
+                      <td class="mono">${esc(p.status)}</td>
+                      <td class="mono">${Number(p.verified_claims || 0)}/${Number(p.total_claims || 0)}</td>
+                    </tr>`).join('')}
+                </tbody>
+              </table>
+            </div>` : ''}
+        </div>`;
+
       const bounties = `
         <div class="card">
           <div style="font-weight:700;margin-bottom:8px;">Clipping Bounties (D1 Seed)</div>
@@ -1006,7 +1100,7 @@
           <a class="btn" href="/studio.html" target="_blank" rel="noopener">Open Full Studio OS (/studio.html) &#8599;</a>
         </div>`;
 
-      return bounties + csv + studio;
+      return autonomyCard + bounties + csv + studio;
     }
 
     async function submitCsv() {

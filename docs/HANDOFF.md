@@ -21,7 +21,8 @@ SIMPLYYTR has **two codebases** inside `main`:
    - Deployed **live** on Cloudflare Free tier under account **`etlabcode@gmail.com`** (Account ID: `b05a91eb15f90990158042879099b0b3`).
    - Zero-cost control plane: Cloudflare Workers + D1 SQLite + R2 Object Storage + Telegram Bot + Telegram Mini App.
    - **All 28 rendered MP4 clips (`1,045.7 MB`) + 28 thumbnails** are uploaded to R2 and indexed in D1 with Copy-to-YouTube metadata packs (5 A/B titles, description + chapters, tags, hashtags).
-   - **All 17/17 tests pass** from repo root (`npm test`).
+   - **All 20/20 tests pass** from repo root (`npm test`).
+   - **Opt-in autonomy (ADR-013)** implemented and covered by tests: `SUPERVISED` default; hourly RSS scan; verbatim-verified grounded packages only in `AUTONOMOUS`; backlog caps; render-complete registers a READY video + Telegram export pack. Lives in `cloudflare-tg-app/src/autonomy.js` + `packages/core/src/sourceGrounding.mjs`. **Pending deploy** (needs Cloudflare credentials): run `schema.sql` (adds `content_packages`) and `wrangler deploy`.
    - Currently operates in **phone-first 1-tap Copy-to-YouTube mode** (watch inline → Download MP4 / Send to TG Chat → Copy YT Pack → upload in YouTube Studio app → Mark Uploaded).
 
 2. **Legacy v2.0 / v3.5 codebase — archived on `origin/archive-v2` (`6990e5f`)**
@@ -83,8 +84,8 @@ D:\Projects\SIMPLYYTR\
 └── cloudflare-tg-app/                  # ★ LIVE CLOUDFLARE DEPLOYMENT
     ├── wrangler.toml                   # API Worker (`simplyytr-tg-studio`) config
     ├── wrangler.miniapp.toml           # Static Mini App (`simplyytr-tma`) config
-    ├── schema.sql                      # D1 schema (7 tables incl. system_state)
-    ├── src/worker.js                   # Zero-dep Worker API, Bot webhook, R2 Range streaming, Cron
+    ├── schema.sql                      # D1 schema (8 tables incl. system_state + content_packages)
+    ├── src/worker.js                   # Zero-dep Worker API, Bot webhook, R2 streaming, Autonomy + RSS Cron
     ├── miniapp/
     │   ├── index.html                  # 5-tab mobile Telegram Mini App UI
     │   └── studio.html                 # Full desktop Studio OS copy
@@ -106,6 +107,8 @@ D:\Projects\SIMPLYYTR\
 - **Worker API (`src/worker.js`) routes:**
   - `GET /health` (includes `paused` state)
   - `GET /api/system/state`, `POST /api/system/toggle` (global Pause / Resume kill-switch backed by D1 `system_state`; blocks `POST /api/jobs/dispatch` with HTTP `409 PLATFORM_PAUSED` and skips `scheduled()` cron ticks)
+  - `POST /api/system/autonomy` (`SUPERVISED` default | `AUTONOMOUS` opt-in), `GET /api/packages`, `POST /api/autonomy/run` (manual tick; `409 PLATFORM_PAUSED` while paused), `POST /api/creators/rss` (tracked `UC...` channel IDs)
+  - `scheduled()` hourly cron: scans every running creator's `rss_feed_ids` into D1 `outliers`, alerts Telegram on new `>= 2.0x` outliers; in `AUTONOMOUS` mode also creates grounded `content_packages` and queues render jobs only when every claim is verbatim-verified (HMAC receipt) and compliance/contract gates pass; caps via `MAX_PENDING_JOBS` (5), `MAX_PENDING_REVIEW_PACKAGES` (10), `MAX_AUTONOMY_PACKAGES_PER_RUN` (2)
   - `GET | HEAD /media/<key>` (R2 streaming with `Range` → `206 Partial Content`, `?download=1` attachment header, strict key guard rejecting `..`, `\`, leading `/`, only permitting `episodes/` and `renders/`)
   - `POST /telegram/webhook` (fail-closed `X-Telegram-Bot-Api-Secret-Token` check; supports `/start`, `/videos`, `/status`, `/dispatch`, `/pause`, `/resume`)
   - `POST /api/webhook/render-complete` (fail-closed `Authorization: Bearer <PIPELINE_SECRET>`)
@@ -131,7 +134,7 @@ D:\Projects\SIMPLYYTR\
 1. **Cloud GPU rendering (`MODAL_WEBHOOK_URL`):** `apps/worker/src/serverless/modal_worker.py` is **not deployed**. Until a Modal endpoint is deployed and `MODAL_WEBHOOK_URL` is set on the Worker, `POST /api/jobs/dispatch` only records `status = 'QUEUED_NO_GPU'` in D1.
 2. **Automated YouTube Data API upload:** Intentionally not enabled on the live Cloudflare Worker. Phone/desktop 1-tap Copy-to-YouTube is active (zero API quota limit, zero automation-ban risk). Direct API upload requires owner Google Cloud OAuth verification.
 3. **Custom R2 CDN domain (`R2_PUBLIC_URL`):** Currently set to placeholder `https://cdn.yourdomain.com` in `wrangler.toml`; all media currently streams cleanly via the Worker `/media/*` route instead.
-4. **Scheduled cron RSS polling:** `scheduled()` in `src/worker.js` currently sends a heartbeat Telegram message only — it does not yet automatically iterate over `creators.rss_feed_ids` and populate `outliers` on the hourly tick.
+4. **Autonomy code pending live deploy:** the hourly RSS scan, grounded package gate, backlog caps, and render-complete video registration are implemented and tested locally (ADR-013), but the live Worker still needs `npx wrangler d1 execute simplyytr-studio-db --remote --file=./schema.sql --yes` and `npx wrangler deploy` from an environment with Cloudflare credentials. Until then the live Worker runs the previous heartbeat-only cron.
 5. **Telegram `initData` enforcement:** `src/worker.js` verifies `X-Telegram-Init-Data` HMAC-SHA256 **when present**, but currently allows requests without `initData` so desktop browser preview (`/studio.html`) works. Tighten this to fail closed if locking the API down to Telegram-only operators.
 
 ---
@@ -167,7 +170,7 @@ D:\Projects\SIMPLYYTR\
 ## 6. Verification & Common Commands
 
 ```powershell
-# 1. Run full v5.2 test suite (expected: 17/17 pass, 0 fail)
+# 1. Run full v5.2 test suite (expected: 20/20 pass, 0 fail)
 Set-Location 'D:\Projects\SIMPLYYTR'
 npm test
 
@@ -209,7 +212,7 @@ node scripts/verify_no_secrets.js
 
 1. **Owner security rotation:** Rotate `TELEGRAM_BOT_TOKEN` (via `@BotFather` `/revoke`) and `GEMINI_API_KEY` (via Google AI Studio) since both were shared in chat, then update them with `npx wrangler secret put` (and re-run Telegram `setWebhook` if bot token changes).
 2. **Owner Telegram setup:** Tap **Start** in `@SimplyytrStudio_bot` once (unlocks cron/render DMs to operator chat ID) and register `https://simplyytr-tma.etlabcode.workers.dev` in `@BotFather` → `/newapp` if not already registered.
-3. **Wire real hourly RSS polling in `scheduled()`** (`src/worker.js`) so the `0 * * * *` cron actually scans configured `creators.rss_feed_ids` into D1 `outliers` and alerts the operator on `>= 2.0x` outliers.
+3. **Deploy autonomy (ADR-013):** from `cloudflare-tg-app/` with Cloudflare credentials run D1 schema migration (`npx wrangler d1 execute simplyytr-studio-db --remote --file=./schema.sql --yes`), deploy `npx wrangler deploy` and `npx wrangler deploy -c wrangler.miniapp.toml`. Then set tracked `UC...` channel IDs per creator in Mini App -> Creators -> RSS, keep `SUPERVISED` to verify RSS scans, and opt into `AUTONOMOUS` (Mini App More tab or Telegram `/autonomy autonomous`) when ready.
 4. **Lock down `/api/*` mutation routes** (optional): Require verified `X-Telegram-Init-Data` (matching `TELEGRAM_OPERATOR_CHAT_ID`) or an operator bearer token on `POST /api/*` routes before switching GitHub to public or sharing the Worker URL widely.
 5. **Connect Modal GPU Worker** (`apps/worker/src/serverless/modal_worker.py`): Deploy on Modal Starter free credits, set `MODAL_WEBHOOK_URL` secret on `simplyytr-tg-studio`, and verify end-to-end render → R2 upload → `/api/webhook/render-complete` → Telegram notification.
 6. **Replace seed data with real analytics:** Import real YouTube Studio CSV exports into the **More** tab and persist `bandit_weights` updates into D1 (currently `/api/analytics/csv` scores and returns rows without writing to `bandit_weights`).

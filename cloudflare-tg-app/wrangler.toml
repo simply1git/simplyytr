@@ -18,7 +18,13 @@ bucket_name = "simplyytr-media"
 [vars]
 COMPUTE_BACKEND = "MODAL_L4"
 MINI_APP_URL = "https://simplyytr-tma.etlabcode.workers.dev"
+WORKER_URL = "https://simplyytr-tg-studio.etlabcode.workers.dev"
 R2_PUBLIC_URL = "https://cdn.yourdomain.com"
+GEMINI_MODEL = "gemini-2.5-flash"
+# Autonomy caps (optional; defaults shown):
+# MAX_PENDING_JOBS = "5"
+# MAX_PENDING_REVIEW_PACKAGES = "10"
+# MAX_AUTONOMY_PACKAGES_PER_RUN = "2"
 
 # Set secrets via CLI (never commit to git):
 # npx wrangler secret put TELEGRAM_BOT_TOKEN
