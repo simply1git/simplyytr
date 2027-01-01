@@ -46,6 +46,7 @@ CREATE TABLE IF NOT EXISTS render_jobs (
   hook_line TEXT,
   script_body TEXT,
   loop_bridge TEXT,
+  edl_json TEXT DEFAULT '',
   max_cut_sec REAL NOT NULL DEFAULT 2.8,
   compute_backend TEXT NOT NULL DEFAULT 'MODAL_L4',
   status TEXT NOT NULL DEFAULT 'QUEUED',

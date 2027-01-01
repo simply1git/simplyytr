@@ -24,6 +24,7 @@ import {
   runAutonomyTick,
   formatTickTelegram,
 } from './autonomy.js';
+import { compileJobEdl } from './edlCompiler.js';
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
@@ -539,7 +540,19 @@ export default {
       } catch {
         creator = null;
       }
-      return json({ ok: true, paused: false, job: { ...job, status: 'RENDERING' }, creator });
+      let edl = safeJsonParse(job.edl_json, null);
+      if (!edl || !Array.isArray(edl.shots) || edl.shots.length < 6) {
+        edl = await compileJobEdl({
+          title: job.title,
+          hook: job.hook_line || '',
+          body: job.script_body || '',
+          loopBridge: job.loop_bridge || '',
+          format: job.format || '9:16',
+          apiKey: env.GEMINI_API_KEY || '',
+          model: env.GEMINI_MODEL || 'gemini-2.5-flash',
+        });
+      }
+      return json({ ok: true, paused: false, job: { ...job, status: 'RENDERING' }, creator, edl });
     }
 
     // Fail-closed R2 binary upload proxy so Kaggle workers only need PIPELINE_SECRET (no R2 S3 keys).
@@ -891,22 +904,37 @@ export default {
             message: 'Platform is paused. Tap Resume before creating new content.',
           }, 409);
         }
-        const b = await request.json();
+        const b = await request.json().catch(() => ({}));
+        const title = String(b.title || '').trim();
+        if (title.length < 3) {
+          return json({ error: 'INVALID_TITLE', message: 'Provide a descriptive video title (at least 3 characters).' }, 400);
+        }
+        const format = b.format === '16:9' ? '16:9' : '9:16';
+        const edl = await compileJobEdl({
+          title,
+          hook: b.hook || '',
+          body: b.body || '',
+          loopBridge: b.loopBridge || '',
+          format,
+          apiKey: env.GEMINI_API_KEY || '',
+          model: env.GEMINI_MODEL || 'gemini-2.5-flash',
+        });
         const jobId = `job_${Date.now()}`;
         const status = env.MODAL_WEBHOOK_URL ? 'DISPATCHED' : 'QUEUED_NO_GPU';
         if (env.DB) {
           await env.DB.prepare(
-            'INSERT INTO render_jobs (id, creator_id, title, format, hook_line, script_body, loop_bridge, max_cut_sec, compute_backend, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+            'INSERT INTO render_jobs (id, creator_id, title, format, hook_line, script_body, loop_bridge, edl_json, max_cut_sec, compute_backend, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
           )
             .bind(
               jobId,
               b.creatorId || 'cr_1',
-              b.title || 'Untitled Render',
-              b.format || '9:16',
-              b.hook || '',
-              b.body || '',
-              b.loopBridge || '',
-              Number(b.maxCutSec || 2.8),
+              edl.title || title,
+              format,
+              edl.hookLine || b.hook || '',
+              edl.fullNarration || b.body || '',
+              edl.loopBridge || b.loopBridge || '',
+              JSON.stringify(edl),
+              Number(b.maxCutSec || 3.2),
               env.COMPUTE_BACKEND || 'MODAL_L4',
               status
             )
@@ -916,13 +944,16 @@ export default {
           await fetch(env.MODAL_WEBHOOK_URL, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${env.PIPELINE_SECRET || ''}` },
-            body: JSON.stringify({ jobId, ...b }),
+            body: JSON.stringify({ jobId, ...b, edl }),
           });
         }
         return json({
           ok: true,
           jobId,
           status,
+          compiler: edl.compiler,
+          shotCount: edl.shots.length,
+          targetDurationSec: edl.targetDurationSec,
           modalConfigured: Boolean(env.MODAL_WEBHOOK_URL),
           dispatchedTo: env.MODAL_WEBHOOK_URL ? (env.COMPUTE_BACKEND || 'MODAL_L4') : 'D1_QUEUE_ONLY',
         }, 201);

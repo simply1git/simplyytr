@@ -1320,3 +1320,38 @@ test('21. Kaggle/external worker pull queue, R2 upload proxy & fail-job endpoint
     globalThis.fetch = origFetch;
   }
 });
+
+test('22. EDL Compiler expands short topics into validated multi-shot storyboards', async () => {
+  const { compileJobEdl, validateEdl } = await import('../cloudflare-tg-app/src/edlCompiler.js');
+
+  // Deterministic fallback expands even a minimal topic into >= 8 distinct shots
+  const fallback = await compileJobEdl({ title: 'The Hidden Gold Vault Under Manhattan', format: '9:16', apiKey: '' });
+  assert.equal(fallback.compiler, 'DETERMINISTIC_FALLBACK');
+  assert.ok(fallback.shots.length >= 10);
+  assert.equal(fallback.shots[0].type, 'HOOK');
+  assert.equal(fallback.shots[fallback.shots.length - 1].type, 'LOOP_OUTRO');
+  assert.equal(validateEdl(fallback).valid, true);
+
+  // Rejects junk/short EDL
+  assert.equal(validateEdl({ format: '9:16', fullNarration: 'too short', shots: [{ visualQuery: 'a', narration: 'b' }] }).valid, false);
+
+  // Parses mocked Gemini 2.5 Flash JSON response cleanly
+  const mockShots = Array.from({ length: 10 }, (_, i) => ({
+    type: i === 0 ? 'HOOK' : i === 9 ? 'LOOP_OUTRO' : 'ESCALATION',
+    durationSec: 3.5,
+    narration: `This is sentence number ${i + 1} explaining how the vault seals itself tightly underground.`,
+    onScreenText: `STEP ${i + 1}`,
+    visualQuery: `underground vault steel door ${i + 1}`,
+  }));
+  const mockFetch = async () =>
+    new Response(
+      JSON.stringify({
+        candidates: [{ content: { parts: [{ text: JSON.stringify({ title: 'Gold Vault', description: 'Desc', tags: ['gold'], hashtags: ['#shorts'], shots: mockShots }) }] } }],
+      }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } }
+    );
+  const live = await compileJobEdl({ title: 'Gold Vault', format: '9:16', apiKey: 'fake_key', fetchImpl: mockFetch });
+  assert.equal(live.compiler, 'GEMINI_2_5_FLASH');
+  assert.equal(live.shots.length, 10);
+  assert.equal(validateEdl(live).valid, true);
+});
